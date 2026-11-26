@@ -1,0 +1,24 @@
+# Build artifacts & compiled executables
+dist/
+build/
+history/
+__pycache__/
+*.py[cod]
+*.exe
+*.spec
+
+# Personal / Local ISEF Demo, Presentation & Board tools
+demo_suite.py
+installer/
+scripts/
+ISEF_*
+*.pptx
+*.pdf
+tests/simulate_attack.py
+
+# Temporary & non-public assets
+assets/gifs/
+assets/test_*
+assets/ISEF_*
+*.jpg
+
