@@ -42,8 +42,7 @@ jobs:
           }
           python -m PyInstaller --noconsole --onedir --collect-all PySide6 --hidden-import tbd_core --add-data "assets;assets" --add-data "ui/qml;ui/qml" --icon assets/icon.ico --name TBD @ex TBD.py
       - name: Trim unused Qt data
-        shell: pwsh
-        run: .\installer\prune_qt.ps1
+        run: python installer/prune_qt.py dist/TBD
       - name: Build TBD_Setup.exe (native Inno Setup wizard)
         shell: pwsh
         run: |
@@ -80,16 +79,24 @@ jobs:
           python -m pip install maturin
           python -m maturin build --release --manifest-path native/Cargo.toml --out wheels
           python -m pip install wheels/*.whl
-      - name: Build Linux binary
-        run: python -m PyInstaller --noconsole --onefile --collect-all PySide6 --hidden-import tbd_core --add-data "assets:assets" --add-data "ui/qml:ui/qml" --name tbd TBD.py
+      - name: Build Linux app (onedir)
+        shell: bash
+        run: |
+          EXCLUDES=""
+          for m in QtWebEngineCore QtWebEngineQuick QtWebEngineWidgets QtWebChannel QtWebView QtWebSockets Qt3DCore Qt3DRender Qt3DInput Qt3DLogic Qt3DAnimation Qt3DExtras QtQuick3D QtCharts QtDataVisualization QtGraphs QtGraphsWidgets QtMultimedia QtMultimediaWidgets QtSpatialAudio QtPdf QtPdfWidgets QtBluetooth QtNfc QtPositioning QtLocation QtSerialBus QtSerialPort QtSensors QtTest QtQuickTest QtUiTools QtDesigner QtHelp QtSql QtRemoteObjects QtScxml QtStateMachine QtTextToSpeech QtHttpServer QtNetworkAuth QtAxContainer QtLabsStyleKit; do
+            EXCLUDES="$EXCLUDES --exclude-module PySide6.$m"
+          done
+          python -m PyInstaller --noconsole --onedir --collect-all PySide6 --hidden-import tbd_core --add-data "assets:assets" --add-data "ui/qml:ui/qml" --name tbd $EXCLUDES TBD.py
+      - name: Trim unused Qt data
+        run: python installer/prune_qt.py dist/tbd
       - name: Build AppImage
         run: |
-          mkdir -p AppDir/usr/bin
-          cp dist/tbd AppDir/usr/bin/tbd
+          mkdir -p AppDir/usr/share/tbd
+          cp -a dist/tbd/. AppDir/usr/share/tbd/
           cp assets/logo.png AppDir/tbd.png
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
-          exec "$APPDIR/usr/bin/tbd" "$@"
+          exec "$APPDIR/usr/share/tbd/tbd" "$@"
           EOF
           chmod +x AppDir/AppRun
           cat > AppDir/tbd.desktop <<'EOF'
@@ -124,8 +131,10 @@ jobs:
           python -m pip install maturin
           python -m maturin build --release --manifest-path native/Cargo.toml --out wheels
           python -m pip install wheels/*.whl
-      - name: Build macOS app
+      - name: Build macOS app (onedir)
         run: python -m PyInstaller --windowed --onedir --collect-all PySide6 --hidden-import tbd_core --add-data "assets:assets" --add-data "ui/qml:ui/qml" --name TBD TBD.py
+      - name: Trim unused Qt data
+        run: python installer/prune_qt.py dist/TBD.app
       - name: Build dmg installer
         run: hdiutil create -volname TBD -srcfolder dist/TBD.app -ov -format UDZO TBD.dmg
       - uses: actions/upload-artifact@v4
@@ -154,10 +163,13 @@ jobs:
             What is new:
             - Responsive PySide6/QML interface that reflows for any screen size, with full RTL support.
             - First-run setup wizard for language, theme, protection level, and canary folders.
-            - Rust native core for Shannon entropy and static PE analysis, used by the Python engine with a pure-Python fallback.
-            - Desktop installers for Windows, Linux, and macOS.
+            - Rust native core for Shannon entropy, static PE analysis, behavioral scoring, and AES-GCM quarantine, with a pure-Python fallback.
+            - Live File Guard: offline real-time folder monitoring with automatic quarantine.
+            - Optional offline hash and YARA-style rules, disabled by default so signature-free detection stays primary.
+            - Optional per-process outbound firewall blocking.
+            - Lightweight, fast-starting builds for Windows, Linux, and macOS.
 
-            Fixes carried over from 1.0.1:
+            Fixes:
             - auto_kill, sensitivity, and canary-location settings are applied to the running engines.
             - Quarantine records its manifest before removing the original file.
             - Behavioral detection no longer skips all rules when a process property is denied.
