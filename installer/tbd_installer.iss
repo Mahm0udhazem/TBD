@@ -30,10 +30,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Name: "startup"; Description: "Launch TBD automatically when Windows starts"; GroupDescription: "Additional options:"
 
 [Files]
-Source: "..\dist\TBD.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\assets\logo.png"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\assets\signatures.json"; DestDir: "{app}\assets"; Flags: ignoreversion
-Source: "..\assets\rules.yar"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "..\dist\TBD\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\TBD"; Filename: "{app}\{#MyAppExeName}"

@@ -11,6 +11,9 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+# Use the lightweight Qt Quick Controls style. Other styles are not bundled.
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine

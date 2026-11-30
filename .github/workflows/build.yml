@@ -33,8 +33,17 @@ jobs:
           python -m pip install maturin
           python -m maturin build --release --manifest-path native/Cargo.toml --out wheels
           python -m pip install wheels/*.whl
-      - name: Build portable TBD.exe
-        run: python -m PyInstaller --noconsole --onefile --collect-all PySide6 --hidden-import tbd_core --add-data "assets;assets" --add-data "ui/qml;ui/qml" --icon assets/icon.ico --name TBD TBD.py
+      - name: Build portable TBD (onedir)
+        shell: pwsh
+        run: |
+          $ex = @()
+          foreach ($m in @('QtWebEngineCore','QtWebEngineQuick','QtWebEngineWidgets','QtWebChannel','QtWebView','QtWebSockets','Qt3DCore','Qt3DRender','Qt3DInput','Qt3DLogic','Qt3DAnimation','Qt3DExtras','QtQuick3D','QtCharts','QtDataVisualization','QtGraphs','QtGraphsWidgets','QtMultimedia','QtMultimediaWidgets','QtSpatialAudio','QtPdf','QtPdfWidgets','QtBluetooth','QtNfc','QtPositioning','QtLocation','QtSerialBus','QtSerialPort','QtSensors','QtTest','QtQuickTest','QtUiTools','QtDesigner','QtHelp','QtSql','QtRemoteObjects','QtScxml','QtStateMachine','QtTextToSpeech','QtHttpServer','QtNetworkAuth','QtAxContainer','QtLabsStyleKit')) {
+            $ex += @('--exclude-module', "PySide6.$m")
+          }
+          python -m PyInstaller --noconsole --onedir --collect-all PySide6 --hidden-import tbd_core --add-data "assets;assets" --add-data "ui/qml;ui/qml" --icon assets/icon.ico --name TBD @ex TBD.py
+      - name: Trim unused Qt data
+        shell: pwsh
+        run: .\installer\prune_qt.ps1
       - name: Build TBD_Setup.exe (native Inno Setup wizard)
         shell: pwsh
         run: |
@@ -48,7 +57,7 @@ jobs:
         with:
           name: windows
           path: |
-            dist/TBD.exe
+            dist/TBD/**
             dist/TBD_Setup.exe
 
   linux:
@@ -158,7 +167,7 @@ jobs:
             - Startup asks the OS for elevated privileges through the normal prompt.
 
             Assets:
-            - Windows: TBD_Setup.exe (installer), TBD.exe (portable)
+            - Windows: TBD_Setup.exe (installer), TBD/TBD.exe (portable folder)
             - Linux: TBD-x86_64.AppImage
             - macOS: TBD.dmg
 
