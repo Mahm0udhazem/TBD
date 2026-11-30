@@ -186,7 +186,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 Layout.margins: 8
-                text: "TBD v1.0.1"
+                text: "TBD v2.0.0"
                 color: Theme.muted
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter

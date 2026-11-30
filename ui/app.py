@@ -36,6 +36,7 @@ class Bridge(QObject):
     scanChanged = Signal()
     settingsChanged = Signal()
     statusChanged = Signal()
+    firstRunChanged = Signal()
 
     def __init__(self):
         super().__init__()
@@ -146,7 +147,7 @@ class Bridge(QObject):
         logo = base / "assets" / "logo.png"
         return str(logo) if logo.exists() else ""
 
-    @Property(bool, notify=settingsChanged)
+    @Property(bool, notify=firstRunChanged)
     def firstRun(self):
         return self._first_run
 
@@ -433,6 +434,7 @@ class Bridge(QObject):
     def completeOnboarding(self, payload):
         self.saveSettings(payload)
         self._first_run = False
+        self.firstRunChanged.emit()
         self.settingsChanged.emit()
 
 
