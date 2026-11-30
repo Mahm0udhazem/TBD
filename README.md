@@ -25,6 +25,8 @@ off while you are testing it.
   ransom-note strings.
 - Offline signatures: a local JSON database of hashes and patterns, scanned by
   the Rust core with a "Quick offline scan" action. No network access.
+- Live File Guard: real-time folder watching that scans files as they change
+  and quarantines threats automatically, entirely offline.
 - Quarantine vault: it encrypts files with AES-GCM when the Rust core is
   available, with an XOR fallback, and keeps a manifest for restore.
 - Air-gap control: one button disables your network adapters if you need to

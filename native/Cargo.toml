@@ -12,6 +12,7 @@ pyo3 = { version = "0.24", features = ["extension-module", "abi3-py38"] }
 serde_json = "1"
 aes-gcm = { version = "0.10", features = ["std", "getrandom"] }
 sha2 = "0.10"
+notify = "6"
 
 [profile.release]
 opt-level = 3

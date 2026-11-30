@@ -2,7 +2,7 @@
   "version": 1,
   "description": "Offline signatures shipped with TBD. Add your own SHA-256 hashes or ASCII patterns without any network connection.",
   "hashes": [
-    "13db60afb914a2ee9b3649d1947d58046d1a9e9b8e4114d80b1d5c142b4ed7fa"
+    "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
   ],
   "patterns": [
     "your personal files are encrypted",

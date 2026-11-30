@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scanner, and a "Quick offline scan" button in the Scanner page.
 - Behavioral scoring now checks the process chain up to four ancestors, not
   just the direct parent.
+- Live File Guard: offline real-time folder monitoring through the native
+  watcher, with automatic quarantine of detected threats and a polling fallback.
 
 ## [1.0.1] - 2026-11-30
 

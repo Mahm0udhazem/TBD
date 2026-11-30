@@ -62,7 +62,8 @@ Item {
                                 { key: "behavioral", name: bridge.strings.sh_behavioral_title || "Behavioral", desc: bridge.strings.sh_behavioral_desc || "" },
                                 { key: "ransomware", name: bridge.strings.sh_ransomware_title || "Ransomware", desc: bridge.strings.sh_ransomware_desc || "" },
                                 { key: "network", name: bridge.strings.sh_network_title || "Network", desc: bridge.strings.sh_network_desc || "" },
-                                { key: "persistence", name: bridge.strings.sh_persistence_title || "Persistence", desc: bridge.strings.sh_persistence_desc || "" }
+                                { key: "persistence", name: bridge.strings.sh_persistence_title || "Persistence", desc: bridge.strings.sh_persistence_desc || "" },
+                                { key: "live", name: "Live File Guard", desc: "Watches your folders in real time, offline, and quarantines threats as they appear." }
                             ]
                             delegate: RowLayout {
                                 Layout.fillWidth: true

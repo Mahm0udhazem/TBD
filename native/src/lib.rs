@@ -2,6 +2,7 @@ use aes_gcm::{
     aead::{Aead, AeadCore, KeyInit, OsRng},
     Aes256Gcm, Key, Nonce,
 };
+use notify::{recommended_watcher, EventKind, RecursiveMode, Watcher};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -413,6 +414,51 @@ fn scan_directory(path: &str, signatures_json: &str) -> String {
     json!({ "scanned": scanned, "threats": threats, "results": results }).to_string()
 }
 
+/// Start a local, recursive filesystem watcher. Returns a handle that must be
+/// passed to stop_watcher. Events arrive as JSON strings on the Python callback.
+#[pyfunction]
+fn watch_paths(paths: Vec<String>, callback: Py<PyAny>) -> PyResult<usize> {
+    let mut watcher = recommended_watcher(move |result: Result<notify::Event, notify::Error>| {
+        if let Ok(event) = result {
+            let kind = match event.kind {
+                EventKind::Create(_) => "created",
+                EventKind::Modify(_) => "modified",
+                EventKind::Remove(_) => "removed",
+                EventKind::Access(_) => "accessed",
+                _ => "other",
+            };
+            let changed: Vec<String> = event
+                .paths
+                .iter()
+                .map(|path| path.to_string_lossy().to_string())
+                .collect();
+            let payload = json!({ "kind": kind, "paths": changed }).to_string();
+            Python::with_gil(|py| {
+                let _ = callback.call1(py, (payload,));
+            });
+        }
+    })
+    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+
+    for path in paths {
+        watcher
+            .watch(Path::new(&path), RecursiveMode::Recursive)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    }
+    let boxed = Box::new(watcher);
+    Ok(Box::into_raw(boxed) as usize)
+}
+
+#[pyfunction]
+fn stop_watcher(handle: usize) {
+    if handle == 0 {
+        return;
+    }
+    unsafe {
+        let _ = Box::from_raw(handle as *mut notify::RecommendedWatcher);
+    }
+}
+
 #[pymodule]
 fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(entropy, module)?)?;
@@ -423,5 +469,7 @@ fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(open_bytes, module)?)?;
     module.add_function(wrap_pyfunction!(evaluate_behavior, module)?)?;
     module.add_function(wrap_pyfunction!(scan_directory, module)?)?;
+    module.add_function(wrap_pyfunction!(watch_paths, module)?)?;
+    module.add_function(wrap_pyfunction!(stop_watcher, module)?)?;
     Ok(())
 }

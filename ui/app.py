@@ -18,6 +18,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from core.behavioral_engine import BehavioralEngine
 from core.heuristic_scanner import HeuristicScanner
 from core.i18n import I18n, STRINGS
+from core.live_watch import LiveWatch
 from core.network_sentinel import NetworkSentinel
 from core.persistence_guard import PersistenceGuard
 from core.quarantine import QuarantineManager
@@ -62,6 +63,12 @@ class Bridge(QObject):
             "network": NetworkSentinel(alert_callback=callback, auto_terminate=auto_kill),
             "persistence": PersistenceGuard(alert_callback=callback),
         }
+        self.live_watch = LiveWatch(
+            alert_callback=callback,
+            auto_kill=auto_kill,
+            enabled_locations=locations,
+            sensitivity=self.config.get("sensitivity", "Normal"),
+        )
         self._log("SENTINEL", "TBD started. All shields are available.")
 
         self._telemetry_timer = QTimer(self)
@@ -195,11 +202,26 @@ class Bridge(QObject):
     def start(self):
         for shield in self.shields.values():
             shield.start()
+        self.live_watch.start()
         self.refreshQuarantine()
         self.refreshProcesses()
 
+    @Slot()
+    def stopAll(self):
+        for shield in self.shields.values():
+            shield.stop()
+        self.live_watch.stop()
+
     @Slot(str, bool)
     def setShield(self, name, enabled):
+        if name == "live":
+            if enabled:
+                self.live_watch.start()
+            else:
+                self.live_watch.stop()
+            self._log("SHIELD", f"Live file guard: {'ACTIVE' if enabled else 'SUSPENDED'}")
+            self.statsChanged.emit()
+            return
         shield = self.shields.get(name)
         if not shield:
             return
@@ -357,10 +379,20 @@ class Bridge(QObject):
             if hasattr(shield, "auto_terminate"):
                 shield.auto_terminate = auto_kill
         was_running = self.shields["ransomware"].is_running
-        self.shields["ransomware"].apply_locations(self.config.get("canary_locations", {}))
+        locations = self.config.get("canary_locations", {})
+        self.shields["ransomware"].apply_locations(locations)
         if was_running:
             self.shields["ransomware"].stop()
             self.shields["ransomware"].start()
+
+        live_was_running = self.live_watch.is_running
+        self.live_watch.auto_kill = auto_kill
+        self.live_watch.sensitivity = self.config.get("sensitivity", "Normal")
+        self.live_watch.apply_locations(locations)
+        if live_was_running:
+            self.live_watch.stop()
+            self.live_watch.start()
+
         I18n.set_language(self.config.get("language", "en"))
         self.statsChanged.emit()
 
@@ -420,6 +452,7 @@ def main():
         print(f"Could not load QML: {qml_file}", file=sys.stderr)
         return -1
     bridge.start()
+    app.aboutToQuit.connect(bridge.stopAll)
     return app.exec()
 
 
