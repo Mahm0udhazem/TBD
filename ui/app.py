@@ -125,6 +125,15 @@ class Bridge(QObject):
     def statusColor(self):
         return self._status_color
 
+    @Property(str, constant=True)
+    def logoPath(self):
+        if getattr(sys, "frozen", False):
+            base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        else:
+            base = Path(__file__).resolve().parent.parent
+        logo = base / "assets" / "logo_v2.png"
+        return str(logo) if logo.exists() else ""
+
     @Property(bool, notify=settingsChanged)
     def firstRun(self):
         return self._first_run
@@ -158,6 +167,7 @@ class Bridge(QObject):
             f"TARGET:          {result.get('filename', '')} ({result.get('filepath', '')})",
             f"SHA-256:         {result.get('sha256', '')}",
             f"SHANNON ENTROPY: {result.get('overall_entropy', 0)} / 8.0",
+            f"WINDOW PEAK:     {result.get('max_window_entropy', 0)} / 8.0",
             f"IS PE BINARY:    {'YES' if result.get('is_pe') else 'NO'}",
             "-" * 75,
         ]

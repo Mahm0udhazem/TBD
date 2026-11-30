@@ -14,9 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   direct widget calls.
 
 ### Added
-- Optional Rust native core (`native/`) with fast Shannon entropy and static PE
-  analysis. Python uses it when installed and falls back to the pure-Python
-  implementation otherwise.
+- Optional Rust native core (`native/`) with fast Shannon entropy, windowed
+  entropy peaks, static PE analysis, and native behavioral scoring. Python uses
+  it when installed and falls back to the pure-Python implementation otherwise.
+- AES-GCM authenticated quarantine when the native core is available, with
+  automatic fallback to the old XOR mask for legacy entries.
+- New vector logo in `assets/logo_v2.svg` and `assets/logo_v2.png`.
+- Release publishing now requires an explicit `publish` input in CI, so builds
+  can be produced without publishing them.
 
 ## [1.0.1] - 2026-11-30
 

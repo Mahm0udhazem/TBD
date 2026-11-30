@@ -1,8 +1,13 @@
-import os
-import json
 import hashlib
+import json
+import os
 import time
 from pathlib import Path
+
+try:
+    import tbd_core
+except ImportError:
+    tbd_core = None
 
 class QuarantineManager:
     """
@@ -14,7 +19,8 @@ class QuarantineManager:
 
     VAULT_DIR = Path.home() / ".tbd_quarantine"
     METADATA_FILE = VAULT_DIR / "quarantine_manifest.json"
-    XOR_KEY = 0x5A  # Inversion mask to render PE and scripts non-executable
+    KEY_FILE = VAULT_DIR / "vault.key"
+    XOR_KEY = 0x5A  # Fallback mask when the native core is unavailable
 
     @classmethod
     def _ensure_vault(cls):
@@ -22,6 +28,13 @@ class QuarantineManager:
         if not cls.METADATA_FILE.exists():
             with open(cls.METADATA_FILE, "w", encoding="utf-8") as f:
                 json.dump({}, f)
+
+    @classmethod
+    def _get_key(cls) -> bytes:
+        cls._ensure_vault()
+        if not cls.KEY_FILE.exists():
+            cls.KEY_FILE.write_bytes(tbd_core.generate_key())
+        return cls.KEY_FILE.read_bytes()
 
     @classmethod
     def _read_manifest(cls) -> dict:
@@ -57,13 +70,21 @@ class QuarantineManager:
             file_hash = hashlib.sha256(raw_bytes).hexdigest()
             file_size = len(raw_bytes)
 
-            # Neutralize payload with XOR masking
-            obfuscated_bytes = bytes([b ^ cls.XOR_KEY for b in raw_bytes])
-            
+            # Prefer authenticated encryption from the native core. The XOR
+            # mask is kept as a fallback for installations without Rust.
+            encryption = "xor"
+            stored_bytes = bytes([b ^ cls.XOR_KEY for b in raw_bytes])
+            if tbd_core is not None:
+                try:
+                    stored_bytes = tbd_core.seal(cls._get_key(), raw_bytes)
+                    encryption = "aes-gcm"
+                except Exception:
+                    encryption = "xor"
+
             cls._ensure_vault()
             quarantine_filename = f"{file_hash[:16]}.tbdq"
             vault_target = cls.VAULT_DIR / quarantine_filename
-            vault_target.write_bytes(obfuscated_bytes)
+            vault_target.write_bytes(stored_bytes)
 
             # Record the manifest before removing the original. If anything
             # fails after this point, roll back so the file is never lost.
@@ -76,6 +97,7 @@ class QuarantineManager:
                 "detection_source": detection_source,
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "file_size": file_size,
+                "encryption": encryption,
                 "vault_file": str(vault_target.resolve())
             }
             try:
@@ -117,9 +139,12 @@ class QuarantineManager:
             return False, "Quarantine storage file missing."
 
         try:
-            # Reconstruct original bytes (XOR is symmetric)
-            obfuscated = vault_path.read_bytes()
-            original_bytes = bytes([b ^ cls.XOR_KEY for b in obfuscated])
+            payload = vault_path.read_bytes()
+            if item.get("encryption") == "aes-gcm" and tbd_core is not None:
+                original_bytes = tbd_core.open_bytes(cls._get_key(), payload)
+            else:
+                # XOR is symmetric, so legacy entries still restore cleanly.
+                original_bytes = bytes([b ^ cls.XOR_KEY for b in payload])
             
             orig_path.parent.mkdir(parents=True, exist_ok=True)
             orig_path.write_bytes(original_bytes)

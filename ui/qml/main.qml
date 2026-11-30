@@ -44,7 +44,17 @@ ApplicationWindow {
                 background: Rectangle { color: "transparent" }
             }
 
+            Image {
+                visible: bridge.logoPath !== ""
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                source: bridge.logoPath
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+            }
+
             Rectangle {
+                visible: bridge.logoPath === ""
                 Layout.preferredWidth: 34
                 Layout.preferredHeight: 34
                 radius: 10

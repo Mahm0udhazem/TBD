@@ -1,7 +1,8 @@
 # Build artifacts and compiled executables
 dist/
 build/
-history/
+history/*
+!history/README.md
 __pycache__/
 *.py[cod]
 *.exe

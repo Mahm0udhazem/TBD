@@ -1,8 +1,15 @@
+import json
 import os
-import time
 import threading
-import psutil
+import time
 from typing import Callable, Optional
+
+import psutil
+
+try:
+    import tbd_core
+except ImportError:
+    tbd_core = None
 
 class BehavioralEngine:
     """
@@ -87,7 +94,23 @@ class BehavioralEngine:
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             exe_path = ""
 
-        # Rule 1: LOLBin abuse
+        if tbd_core is not None:
+            try:
+                parent_name = ""
+                try:
+                    parent = proc.parent()
+                    if parent:
+                        parent_name = parent.name()
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    pass
+                native = json.loads(
+                    tbd_core.evaluate_behavior(name, cmdline, exe_path, parent_name)
+                )
+                return native["score"], native["reasons"]
+            except Exception:
+                pass
+
+        # Rule 1: LOLBin abuse (pure-Python fallback)
         for target_bin, suspicious_flags in self.RISKY_COMMAND_PATTERNS:
             if target_bin in name:
                 matched_flags = [flag for flag in suspicious_flags if flag in cmdline]

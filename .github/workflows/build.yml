@@ -7,6 +7,11 @@ on:
         description: Tag for the release
         required: true
         default: v2.0.0
+      publish:
+        description: Publish the release to GitHub
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -114,6 +119,7 @@ jobs:
 
   release:
     needs: [windows, linux, macos]
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
