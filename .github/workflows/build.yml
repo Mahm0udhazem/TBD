@@ -22,9 +22,9 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt pyinstaller
       - name: Build portable TBD.exe
-        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "assets;assets" --icon assets/icon.ico --name TBD TBD.py
+        run: python -m PyInstaller --noconsole --onefile --collect-all PySide6 --add-data "assets;assets" --add-data "ui/qml;ui/qml" --icon assets/icon.ico --name TBD TBD.py
       - name: Build TBD_Setup.exe
-        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "dist/TBD.exe;." --add-data "assets;assets" --icon assets/icon.ico --name TBD_Setup installer/installer_gui.py
+        run: python -m PyInstaller --noconsole --onefile --collect-all PySide6 --add-data "dist/TBD.exe;." --add-data "assets;assets" --add-data "ui/qml;ui/qml" --icon assets/icon.ico --name TBD_Setup installer/installer_gui.py
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt pyinstaller
       - name: Build Linux binary
-        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "assets:assets" --name tbd TBD.py
+        run: python -m PyInstaller --noconsole --onefile --collect-all PySide6 --add-data "assets:assets" --add-data "ui/qml:ui/qml" --name tbd TBD.py
       - name: Build AppImage
         run: |
           mkdir -p AppDir/usr/bin
@@ -83,7 +83,7 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt pyinstaller
       - name: Build macOS app
-        run: python -m PyInstaller --windowed --onedir --collect-all customtkinter --add-data "assets:assets" --name TBD TBD.py
+        run: python -m PyInstaller --windowed --onedir --collect-all PySide6 --add-data "assets:assets" --add-data "ui/qml:ui/qml" --name TBD TBD.py
       - name: Build dmg installer
         run: hdiutil create -volname TBD -srcfolder dist/TBD.app -ov -format UDZO TBD.dmg
       - uses: actions/upload-artifact@v4

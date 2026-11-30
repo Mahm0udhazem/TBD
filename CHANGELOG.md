@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Replaced the CustomTkinter dashboard with a PySide6/QML interface that
+  reflows for any window size and supports full RTL layout.
+- Added a first-run settings wizard used on every platform.
+- The Python engines now talk to the interface through a Qt bridge instead of
+  direct widget calls.
+
 ## [1.0.1] - 2026-11-30
 
 ### Fixed

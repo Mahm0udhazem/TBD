@@ -19,16 +19,7 @@ import os
 # Ensure current working directory is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core.privilege import ensure_privileges
-from ui.main_window import MainWindow
-
-def main():
-    # Ask the OS for elevated privileges through its normal prompt.
-    if not ensure_privileges():
-        return
-    app = MainWindow()
-    app.protocol("WM_DELETE_WINDOW", app.on_closing)
-    app.mainloop()
+from ui.app import main
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,6 +1,6 @@
 # TBD
 
-TBD is a small offline security tool for Windows. It watches for ransomware
+TBD is a small offline security tool for Windows, Linux, and macOS. It watches for ransomware
 behavior, suspicious command lines, odd outbound connections, and new startup
 entries. Everything runs on the machine itself. There is no account, no cloud,
 and no telemetry.
@@ -73,7 +73,9 @@ TBD/
 │   ├── settings_manager.py
 │   └── i18n.py
 ├── ui/
-│   └── main_window.py     # CustomTkinter dashboard
+│   ├── app.py             # PySide6 backend exposed to QML
+│   ├── main_window.py     # legacy CustomTkinter dashboard
+│   └── qml/               # responsive QML interface
 ├── installer/
 │   └── installer_gui.py   # setup wizard
 ├── assets/
@@ -91,7 +93,7 @@ TBD/
 
 ```cmd
 python -m pip install pyinstaller
-python -m PyInstaller --noconsole --onefile --collect-all customtkinter --name "TBD_Sentinel" TBD.py
+python -m PyInstaller --noconsole --onefile --collect-all PySide6 --add-data "assets;assets" --add-data "ui/qml;ui/qml" --name "TBD_Sentinel" TBD.py
 ```
 
 ## License and contributions
