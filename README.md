@@ -81,7 +81,6 @@ TBD/
 │   └── i18n.py
 ├── ui/
 │   ├── app.py             # PySide6 backend exposed to QML
-│   ├── main_window.py     # legacy CustomTkinter dashboard
 │   └── qml/               # responsive QML interface
 ├── installer/
 │   └── tbd_installer.iss   # native Windows setup wizard
