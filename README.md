@@ -30,8 +30,15 @@ off while you are testing it.
 
 ## Get it
 
-Grab `TBD_Setup.exe` for the installer or `TBD.exe` for the portable build from
-the [latest release](https://github.com/Mahm0udhazem/TBD/releases/latest).
+Grab a build from the
+[latest release](https://github.com/Mahm0udhazem/TBD/releases/latest):
+
+- Windows: `TBD_Setup.exe` (installer) or `TBD.exe` (portable)
+- Linux: `TBD-x86_64.AppImage`
+- macOS: `TBD.dmg`
+
+The app asks for elevated privileges when it starts through the normal OS
+prompt, because the network isolation and process controls need them.
 
 To run from source:
 

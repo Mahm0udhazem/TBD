@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-30
+
+### Fixed
+- Ransomware shield now respects the `auto_kill` setting.
+- Quarantine writes its manifest before removing the original file, with
+  rollback on failure.
+- Settings reset reapplies every engine and widget, including canary locations.
+- The sensitivity setting is applied to the file scanner.
+- Canary folder checkboxes now change where decoys are planted.
+- Autostart failures are reported instead of being hidden.
+- High-entropy non-PE files now add to the risk score.
+- Behavioral rules no longer stop when a single process property is denied.
+- Alerts reach the UI through a queue, and the threat counter is updated on the
+  main thread.
+- Tab relabeling tolerates changes in customtkinter internals.
+- Corrected the English process counter label.
+
+### Changed
+- Startup asks the operating system for elevated privileges through its normal
+  prompt (UAC, pkexec), with a graceful fallback when it is declined.
+- Windows-only modules now import safely on Linux and macOS, with platform
+  specific autostart and network controls.
+- Release builds are produced for Windows, Linux (AppImage), and macOS (dmg).
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

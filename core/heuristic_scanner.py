@@ -57,7 +57,7 @@ class HeuristicScanner:
         return entropy
 
     @classmethod
-    def scan_file(cls, filepath: str) -> dict:
+    def scan_file(cls, filepath: str, sensitivity: str = "Normal") -> dict:
         """
         Performs static heuristic analysis on a target file.
         Returns a rich telemetry dictionary.
@@ -137,14 +137,21 @@ class HeuristicScanner:
 
         # 3. Overall Entropy heuristic if non-PE or packed
         if overall_entropy > 7.4 and not is_pe:
-            # High entropy standalone file
+            risk_score += 35
             findings.append(f"High overall Shannon entropy: {overall_entropy:.2f}/8.0")
 
         risk_score = min(risk_score, 100)
 
-        if risk_score >= 60:
+        thresholds = {
+            "Normal": (60, 30),
+            "High": (50, 25),
+            "Strict": (40, 20),
+        }
+        malicious_at, suspicious_at = thresholds.get(sensitivity, thresholds["Normal"])
+
+        if risk_score >= malicious_at:
             verdict = "MALICIOUS"
-        elif risk_score >= 30:
+        elif risk_score >= suspicious_at:
             verdict = "SUSPICIOUS"
         else:
             verdict = "CLEAN"

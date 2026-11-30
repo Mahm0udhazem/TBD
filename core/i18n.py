@@ -25,7 +25,7 @@ STRINGS = {
         "kpi_threats": "THREATS BLOCKED",
         "kpi_canaries": "CANARY DECOYS",
         "kpi_canaries_val": "4 Folders Protected",
-        "kpi_processes": "PROCESSES MONITORERED",
+        "kpi_processes": "PROCESSES MONITORED",
         "kpi_quarantine": "QUARANTINED FILES",
         
         # Shields

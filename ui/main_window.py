@@ -1,7 +1,8 @@
 import os
+import queue
 import sys
-import time
 import threading
+import time
 from datetime import datetime
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
@@ -61,7 +62,13 @@ class MainWindow(ctk.CTk):
 
         # Initialize Defense Engines with settings
         auto_kill = self.config.get("auto_kill", True)
-        self.ransomware_shield = RansomwareShield(alert_callback=self._on_security_alert)
+        canary_locations = self.config.get("canary_locations", {})
+        self._alert_queue = queue.Queue()
+        self.ransomware_shield = RansomwareShield(
+            alert_callback=self._on_security_alert,
+            auto_kill=auto_kill,
+            enabled_locations=canary_locations,
+        )
         self.behavioral_engine = BehavioralEngine(alert_callback=self._on_security_alert, auto_kill=auto_kill)
         self.network_sentinel = NetworkSentinel(alert_callback=self._on_security_alert, auto_terminate=auto_kill)
         self.persistence_guard = PersistenceGuard(alert_callback=self._on_security_alert)
@@ -78,7 +85,8 @@ class MainWindow(ctk.CTk):
         self.toggle_all_shields(enable=True)
 
         # Periodic sensors loop
-        self.after(1000, self._periodic_telemetry_update)
+        self.after(1001, self._periodic_telemetry_update)
+        self.after(100, self._drain_alert_queue)
 
     def _build_header(self):
         self.header_frame = ctk.CTkFrame(self, fg_color="#12151e", corner_radius=12, height=85)
@@ -162,7 +170,7 @@ class MainWindow(ctk.CTk):
         kpi_frame.pack(fill="x", pady=8)
 
         self.card_threats_lbl, self.card_threats_val = self._create_kpi_card(kpi_frame, "kpi_threats", "0", "#ff6b6b")
-        self.card_canaries_lbl, self.card_canaries_val = self._create_kpi_card(kpi_frame, "kpi_canaries", "kpi_canaries_val", "#339af0")
+        self.card_canaries_lbl, self.card_canaries_val = self._create_kpi_card(kpi_frame, "kpi_canaries", "0", "#339af0")
         self.card_procs_lbl, self.card_procs_val = self._create_kpi_card(kpi_frame, "kpi_processes", "0", "#51cf66")
         self.card_quar_lbl, self.card_quar_val = self._create_kpi_card(kpi_frame, "kpi_quarantine", "0", "#fcc419")
 
@@ -633,18 +641,20 @@ class MainWindow(ctk.CTk):
         self.admin_badge.configure(text=I18n.t("admin_active") if self.is_admin_mode else I18n.t("admin_limited"))
         self.overall_status_label.configure(text=I18n.t("status_secure"))
 
-        # Tab headers
-        self.tabview._segmented_button._buttons_dict["tab_dashboard"].configure(text=I18n.t("tab_dashboard"))
-        self.tabview._segmented_button._buttons_dict["tab_scanner"].configure(text=I18n.t("tab_scanner"))
-        self.tabview._segmented_button._buttons_dict["tab_processes"].configure(text=I18n.t("tab_processes"))
-        self.tabview._segmented_button._buttons_dict["tab_logs"].configure(text=I18n.t("tab_logs"))
-        self.tabview._segmented_button._buttons_dict["tab_quarantine"].configure(text=I18n.t("tab_quarantine"))
-        self.tabview._segmented_button._buttons_dict["tab_settings"].configure(text=I18n.t("tab_settings"))
+        # Tab headers - guard against changes in customtkinter internals.
+        try:
+            buttons = self.tabview._segmented_button._buttons_dict
+            for key in ("tab_dashboard", "tab_scanner", "tab_processes",
+                        "tab_logs", "tab_quarantine", "tab_settings"):
+                if key in buttons:
+                    buttons[key].configure(text=I18n.t(key))
+        except (AttributeError, KeyError, TypeError):
+            pass
 
         # KPI labels
         self.card_threats_lbl.configure(text=I18n.t("kpi_threats"))
         self.card_canaries_lbl.configure(text=I18n.t("kpi_canaries"))
-        self.card_canaries_val.configure(text=I18n.t("kpi_canaries_val"))
+        self.card_canaries_val.configure(text=str(self.ransomware_shield.get_canary_count()))
         self.card_procs_lbl.configure(text=I18n.t("kpi_processes"))
         self.card_quar_lbl.configure(text=I18n.t("kpi_quarantine"))
 
@@ -719,6 +729,19 @@ class MainWindow(ctk.CTk):
         ctk.set_appearance_mode(choice)
         self.config["theme"] = choice
 
+    def _apply_runtime_settings(self):
+        """Push the current configuration into the running engines."""
+        auto_kill = bool(self.config.get("auto_kill", True))
+        self.behavioral_engine.auto_kill = auto_kill
+        self.network_sentinel.auto_terminate = auto_kill
+        self.ransomware_shield.auto_kill = auto_kill
+        was_running = self.ransomware_shield.is_running
+        self.ransomware_shield.apply_locations(self.config.get("canary_locations", {}))
+        if was_running:
+            self.ransomware_shield.stop()
+            self.ransomware_shield.start()
+        self.card_canaries_val.configure(text=str(self.ransomware_shield.get_canary_count()))
+
     def _save_settings_action(self):
         self.config["auto_start"] = bool(self.set_autostart_sw.get())
         self.config["auto_kill"] = bool(self.set_autokill_sw.get())
@@ -730,11 +753,13 @@ class MainWindow(ctk.CTk):
             "pictures": bool(self.cb_can_pics.get())
         }
 
-        # Apply settings to engines
-        self.behavioral_engine.auto_kill = self.config["auto_kill"]
-        self.network_sentinel.auto_terminate = self.config["auto_kill"]
-
-        self.settings_manager.save_settings(self.config)
+        self._apply_runtime_settings()
+        saved = self.settings_manager.save_settings(self.config)
+        autostart_ok, detail = self.settings_manager.autostart_status
+        if not saved or (self.config["auto_start"] and not autostart_ok):
+            messagebox.showwarning("TBD", detail or "Settings could not be saved.")
+            self.log_event("ERROR", detail or "Settings could not be saved.")
+            return
         messagebox.showinfo("TBD", I18n.t("settings_saved_msg"))
         self.log_event("SETTINGS", I18n.t("settings_saved_msg"))
 
@@ -755,13 +780,39 @@ class MainWindow(ctk.CTk):
             self.set_autokill_sw.deselect()
 
         self.set_sens_menu.set(self.config["sensitivity"])
+        self.set_lang_menu.set(
+            "العربية (Arabic)" if self.config["language"] == "ar" else "English"
+        )
+        locations = self.config.get("canary_locations", {})
+        for checkbox, key in (
+            (self.cb_can_desktop, "desktop"),
+            (self.cb_can_docs, "documents"),
+            (self.cb_can_down, "downloads"),
+            (self.cb_can_pics, "pictures"),
+        ):
+            if locations.get(key, True):
+                checkbox.select()
+            else:
+                checkbox.deselect()
+
+        self._apply_runtime_settings()
         messagebox.showinfo("TBD", I18n.t("settings_reset_msg"))
         self.log_event("SETTINGS", I18n.t("settings_reset_msg"))
 
     # ---------------- Security Alerts & Telemetry ----------------
     def _on_security_alert(self, category: str, message: str, extra: dict = None):
-        self.threats_neutralized += 1
-        self.after(0, lambda: self._handle_alert_ui(category, message, extra))
+        # Worker threads never touch Tk widgets. They only enqueue the event.
+        self._alert_queue.put((category, message, extra))
+
+    def _drain_alert_queue(self):
+        try:
+            while True:
+                category, message, extra = self._alert_queue.get_nowait()
+                self.threats_neutralized += 1
+                self._handle_alert_ui(category, message, extra)
+        except queue.Empty:
+            pass
+        self.after(100, self._drain_alert_queue)
 
     def _handle_alert_ui(self, category: str, message: str, extra: dict = None):
         self.card_threats_val.configure(text=str(self.threats_neutralized))
@@ -828,8 +879,10 @@ class MainWindow(ctk.CTk):
 
     def _refresh_canaries(self):
         self.ransomware_shield.plant_canaries()
-        self.log_event("CANARY", "Decoy canaries re-verified.")
-        messagebox.showinfo("TBD", I18n.t("kpi_canaries_val"))
+        count = self.ransomware_shield.get_canary_count()
+        self.card_canaries_val.configure(text=str(count))
+        self.log_event("CANARY", f"Decoy canaries re-verified: {count} folder(s).")
+        messagebox.showinfo("TBD", f"{count} folder(s) protected.")
 
     # ---------------- Host Isolation ----------------
     def _execute_host_isolation(self):
@@ -877,9 +930,14 @@ class MainWindow(ctk.CTk):
         threading.Thread(target=self._scan_thread_worker, args=(target,), daemon=True).start()
 
     def _scan_thread_worker(self, filepath: str):
-        result = HeuristicScanner.scan_file(filepath)
+        result = HeuristicScanner.scan_file(
+            filepath, self.config.get("sensitivity", "Normal")
+        )
         self.last_scanned_result = result
-        self.after(0, lambda: self._display_scan_result(result))
+        try:
+            self.after(0, lambda: self._display_scan_result(result))
+        except RuntimeError:
+            pass
 
     def _display_scan_result(self, res: dict):
         if "error" in res:
@@ -950,7 +1008,10 @@ class MainWindow(ctk.CTk):
             lines.append(f"{pid:<8} {name[:26]:<28} {cpu:<8.1f} {mem:<8.1f} {tag:<12}")
 
         text_content = "\n".join(lines)
-        self.after(0, lambda: self._update_process_textbox(text_content))
+        try:
+            self.after(0, lambda: self._update_process_textbox(text_content))
+        except RuntimeError:
+            pass
 
     def _update_process_textbox(self, text_content: str):
         self.proc_textbox.configure(state="normal")

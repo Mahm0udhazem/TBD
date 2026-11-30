@@ -1,126 +1,172 @@
+"""Low-level OS controls: privilege check, air-gap, restore, telemetry.
+
+Windows uses netsh/ipconfig. Linux uses iproute2. macOS uses networksetup.
+Unsupported operations return a clear message instead of raising.
+"""
+
 import os
-import sys
-import ctypes
 import subprocess
+
 import psutil
-import re
+
+
+def _run(command: list) -> tuple[bool, str]:
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        return result.returncode == 0, (result.stderr or result.stdout or "").strip()
+    except FileNotFoundError:
+        return False, "Required system command is not available."
+    except Exception as exc:
+        return False, str(exc)
+
 
 class SystemController:
-    """
-    Manages low-level operating system controls:
-    - Privilege verification (Admin check)
-    - Full system network isolation (Air-gap kill switch)
-    - Network restoration (Recovery mechanism)
-    - System health and performance telemetry
-    """
-
     @staticmethod
     def is_admin() -> bool:
-        """Checks if current process has elevated Administrator privileges."""
         try:
-            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+            if os.name == "nt":
+                import ctypes
+                return bool(ctypes.windll.shell32.IsUserAnAdmin())
+            return os.geteuid() == 0
         except Exception:
             return False
 
     @staticmethod
-    def get_network_adapters():
-        """Returns a list of connected network adapter names."""
-        adapters = []
-        try:
-            # Query netsh for interfaces
-            output = subprocess.check_output(
-                ["netsh", "interface", "show", "interface"],
-                text=True,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-            )
-            for line in output.splitlines():
-                if "Enabled" in line or "Connected" in line or "Disabled" in line or "Disconnected" in line:
-                    parts = re.split(r'\s{2,}', line.strip())
-                    if len(parts) >= 4:
-                        adapters.append(parts[3])
-        except Exception:
-            # Fallback to standard names
-            adapters = ["Wi-Fi", "Ethernet"]
-        return adapters
+    def get_network_adapters() -> list:
+        if os.name == "nt":
+            ok, output = _run(["netsh", "interface", "show", "interface"])
+            if ok:
+                import re
+                adapters = []
+                for line in output.splitlines():
+                    if any(word in line for word in ("Enabled", "Connected", "Disabled", "Disconnected")):
+                        parts = re.split(r"\s{2,}", line.strip())
+                        if len(parts) >= 4:
+                            adapters.append(parts[3])
+                if adapters:
+                    return adapters
+            return ["Wi-Fi", "Ethernet"]
+
+        if sys_platform() == "linux":
+            ok, output = _run(["ip", "-o", "link", "show"])
+            if ok:
+                adapters = []
+                for line in output.splitlines():
+                    parts = line.split(":", 2)
+                    if len(parts) >= 2:
+                        name = parts[1].strip().split("@")[0]
+                        if name and name != "lo":
+                            adapters.append(name)
+                return adapters
+            return []
+
+        if sys_platform() == "darwin":
+            ok, output = _run(["networksetup", "-listallhardwareports"])
+            if ok:
+                adapters = []
+                for line in output.splitlines():
+                    if line.startswith("Device:"):
+                        adapters.append(line.split(":", 1)[1].strip())
+                return adapters
+            return []
+
+        return []
+
 
     @classmethod
     def isolate_network(cls) -> tuple[bool, str]:
-        """
-        Executes immediate host-level network isolation:
-        - Releases DHCP lease
-        - Disables all active network adapters
-        """
         if not cls.is_admin():
-            return False, "Administrator privileges required to execute network isolation."
+            return False, "Administrator/root privileges required to isolate the network."
 
-        actions_taken = []
-        try:
-            # 1. Release IP configuration
-            subprocess.run(["ipconfig", "/release"], capture_output=True, text=True,
-                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            actions_taken.append("IP configuration released")
-
-            # 2. Disable network adapters
+        actions = []
+        if os.name == "nt":
+            _run(["ipconfig", "/release"])
+            actions.append("IP configuration released")
             adapters = cls.get_network_adapters()
-            disabled_count = 0
+            disabled = 0
             for adapter in adapters:
-                cmd = ["netsh", "interface", "set", "interface", f"name={adapter}", "admin=disabled"]
-                res = subprocess.run(cmd, capture_output=True, text=True,
-                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-                if res.returncode == 0:
-                    disabled_count += 1
-            actions_taken.append(f"Disabled {disabled_count} network adapter(s)")
+                ok, _ = _run(["netsh", "interface", "set", "interface",
+                              f"name={adapter}", "admin=disabled"])
+                disabled += int(ok)
+            actions.append(f"Disabled {disabled} network adapter(s)")
+            return True, " | ".join(actions)
 
-            return True, " | ".join(actions_taken)
-        except Exception as e:
-            return False, f"Isolation error: {str(e)}"
+        if sys_platform() == "linux":
+            adapters = cls.get_network_adapters()
+            disabled = 0
+            for adapter in adapters:
+                ok, _ = _run(["ip", "link", "set", adapter, "down"])
+                disabled += int(ok)
+            actions.append(f"Disabled {disabled} network interface(s)")
+            return True, " | ".join(actions)
+
+        if sys_platform() == "darwin":
+            ok, _ = _run(["networksetup", "-setairportpower", "en0", "off"])
+            actions.append("AirPort disabled" if ok else "Could not disable AirPort")
+            return True, " | ".join(actions)
+
+        return False, "Network isolation is not supported on this platform."
+
 
     @classmethod
     def restore_network(cls) -> tuple[bool, str]:
-        """
-        Restores host network connectivity after incident mitigation:
-        - Re-enables network adapters
-        - Renews DHCP lease
-        """
         if not cls.is_admin():
-            return False, "Administrator privileges required to restore network."
+            return False, "Administrator/root privileges required to restore the network."
 
-        actions_taken = []
-        try:
-            # 1. Enable network adapters
+        actions = []
+        if os.name == "nt":
             adapters = cls.get_network_adapters()
-            enabled_count = 0
+            enabled = 0
             for adapter in adapters:
-                cmd = ["netsh", "interface", "set", "interface", f"name={adapter}", "admin=enabled"]
-                res = subprocess.run(cmd, capture_output=True, text=True,
-                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-                if res.returncode == 0:
-                    enabled_count += 1
-            actions_taken.append(f"Re-enabled {enabled_count} network adapter(s)")
+                ok, _ = _run(["netsh", "interface", "set", "interface",
+                              f"name={adapter}", "admin=enabled"])
+                enabled += int(ok)
+            actions.append(f"Re-enabled {enabled} network adapter(s)")
+            _run(["ipconfig", "/renew"])
+            actions.append("IP configuration renewed")
+            return True, " | ".join(actions)
 
-            # 2. Renew IP configuration
-            subprocess.run(["ipconfig", "/renew"], capture_output=True, text=True,
-                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            actions_taken.append("IP configuration renewed")
+        if sys_platform() == "linux":
+            adapters = cls.get_network_adapters()
+            enabled = 0
+            for adapter in adapters:
+                ok, _ = _run(["ip", "link", "set", adapter, "up"])
+                enabled += int(ok)
+            actions.append(f"Re-enabled {enabled} network interface(s)")
+            return True, " | ".join(actions)
 
-            return True, " | ".join(actions_taken)
-        except Exception as e:
-            return False, f"Restoration error: {str(e)}"
+        if sys_platform() == "darwin":
+            ok, _ = _run(["networksetup", "-setairportpower", "en0", "on"])
+            actions.append("AirPort enabled" if ok else "Could not enable AirPort")
+            return True, " | ".join(actions)
+
+        return False, "Network restore is not supported on this platform."
+
 
     @staticmethod
     def get_system_telemetry() -> dict:
-        """Returns CPU, RAM, and disk utilization metrics."""
         try:
+            disk_path = "C:\\" if os.name == "nt" else "/"
             return {
                 "cpu_percent": psutil.cpu_percent(interval=None),
                 "ram_percent": psutil.virtual_memory().percent,
-                "disk_usage": psutil.disk_usage("C:\\" if os.name == 'nt' else "/").percent,
-                "total_processes": len(psutil.pids())
+                "disk_usage": psutil.disk_usage(disk_path).percent,
+                "total_processes": len(psutil.pids()),
             }
         except Exception:
             return {
                 "cpu_percent": 0.0,
                 "ram_percent": 0.0,
                 "disk_usage": 0.0,
-                "total_processes": 0
+                "total_processes": 0,
             }
+
+
+def sys_platform() -> str:
+    import sys
+    return sys.platform

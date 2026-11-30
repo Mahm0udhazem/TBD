@@ -65,10 +65,8 @@ class QuarantineManager:
             vault_target = cls.VAULT_DIR / quarantine_filename
             vault_target.write_bytes(obfuscated_bytes)
 
-            # Remove original threat
-            p.unlink(missing_ok=True)
-
-            # Record manifest
+            # Record the manifest before removing the original. If anything
+            # fails after this point, roll back so the file is never lost.
             manifest = cls._read_manifest()
             manifest[file_hash] = {
                 "id": file_hash[:16],
@@ -80,7 +78,19 @@ class QuarantineManager:
                 "file_size": file_size,
                 "vault_file": str(vault_target.resolve())
             }
-            cls._write_manifest(manifest)
+            try:
+                cls._write_manifest(manifest)
+                p.unlink(missing_ok=True)
+            except Exception:
+                vault_target.unlink(missing_ok=True)
+                manifest.pop(file_hash, None)
+                try:
+                    cls._write_manifest(manifest)
+                except Exception:
+                    pass
+                if not p.exists():
+                    p.write_bytes(raw_bytes)
+                raise
 
             return True, f"Threat successfully quarantined: {p.name}"
         except Exception as e:

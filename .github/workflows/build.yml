@@ -1,0 +1,133 @@
+name: Build and release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag for the release
+        required: true
+        default: v1.0.1
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build portable TBD.exe
+        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "assets;assets" --icon assets/icon.ico --name TBD TBD.py
+      - name: Build TBD_Setup.exe
+        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "dist/TBD.exe;." --add-data "assets;assets" --icon assets/icon.ico --name TBD_Setup installer/installer_gui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/TBD.exe
+            dist/TBD_Setup.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk fuse libfuse2
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build Linux binary
+        run: python -m PyInstaller --noconsole --onefile --collect-all customtkinter --add-data "assets:assets" --name tbd TBD.py
+      - name: Build AppImage
+        run: |
+          mkdir -p AppDir/usr/bin
+          cp dist/tbd AppDir/usr/bin/tbd
+          cp assets/logo.png AppDir/tbd.png
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          exec "$APPDIR/usr/bin/tbd" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat > AppDir/tbd.desktop <<'EOF'
+          [Desktop Entry]
+          Name=TBD
+          Exec=tbd
+          Icon=tbd
+          Type=Application
+          Categories=Utility;
+          EOF
+          curl -L -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir TBD-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: TBD-x86_64.AppImage
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build macOS app
+        run: python -m PyInstaller --windowed --onedir --collect-all customtkinter --add-data "assets:assets" --name TBD TBD.py
+      - name: Build dmg installer
+        run: hdiutil create -volname TBD -srcfolder dist/TBD.app -ov -format UDZO TBD.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: TBD.dmg
+
+  release:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: TBD ${{ inputs.release_tag }}
+          body: |
+            TBD ${{ inputs.release_tag }}
+
+            Bug-fix release. No ISEF, demo, or test material is included.
+
+            Fixes:
+            - Behavioral detection no longer skips all rules when a process blocks access to its executable.
+            - High-entropy non-PE files are now scored instead of only reported.
+            - auto_kill, sensitivity, and canary-location settings are applied to the running engines.
+            - Settings reset and autostart errors are handled properly.
+            - Quarantine no longer deletes the original before its manifest is saved.
+            - TBD's own autostart entry is no longer reported as malware.
+            - Alerts are passed to Tk through a queue instead of from worker threads.
+            - Tab labels tolerate customtkinter updates; the process counter typo is fixed.
+            - Startup asks the OS for elevated privileges through the normal prompt.
+
+            Assets:
+            - Windows: TBD_Setup.exe (installer), TBD.exe (portable)
+            - Linux: TBD-x86_64.AppImage
+            - macOS: TBD.dmg
+
+            This is a research prototype, not a replacement for a real antivirus.
+            Test it in a VM and keep auto_kill off while you try it.
+          files: |
+            artifacts/windows/*
+            artifacts/linux/*
+            artifacts/macos/*
+          fail_on_unmatched_files: true

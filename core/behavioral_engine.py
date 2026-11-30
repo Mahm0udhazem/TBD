@@ -71,41 +71,51 @@ class BehavioralEngine:
         reasons = []
 
         try:
-            pid = proc.pid
-            name = proc.name().lower()
-            cmdline_list = proc.cmdline()
-            cmdline = " ".join(cmdline_list).lower()
+            name = (proc.info.get("name") if proc.info else None) or proc.name()
+            name = name.lower()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            return 0, []
+
+        # Each property can be blocked independently. A single AccessDenied
+        # must not disable all the other rules for this process.
+        try:
+            cmdline = " ".join(proc.cmdline()).lower()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            cmdline = ""
+        try:
             exe_path = proc.exe().lower()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            exe_path = ""
 
-            # Rule 1: LOLBin abuse
-            for target_bin, suspicious_flags in self.RISKY_COMMAND_PATTERNS:
-                if target_bin in name:
-                    matched_flags = [flag for flag in suspicious_flags if flag in cmdline]
-                    if matched_flags:
-                        score_increment = len(matched_flags) * 35
-                        risk_score += score_increment
-                        reasons.append(f"Suspicious LOLBin invocation ({name}) with flags: {', '.join(matched_flags)}")
+        # Rule 1: LOLBin abuse
+        for target_bin, suspicious_flags in self.RISKY_COMMAND_PATTERNS:
+            if target_bin in name:
+                matched_flags = [flag for flag in suspicious_flags if flag in cmdline]
+                if matched_flags:
+                    risk_score += len(matched_flags) * 35
+                    reasons.append(
+                        f"Suspicious LOLBin invocation ({name}) with flags: {', '.join(matched_flags)}"
+                    )
 
-            # Rule 2: Parent-Child anomaly (Macro/PDF Exploit)
-            try:
-                parent = proc.parent()
-                if parent:
-                    parent_name = parent.name().lower()
-                    if parent_name in self.VULNERABLE_PARENTS:
-                        if name in self.VULNERABLE_PARENTS[parent_name]:
-                            risk_score += 80
-                            reasons.append(f"Dangerous Parent-Child lineage: {parent_name} spawned shell {name}")
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
-
-            # Rule 3: Execution from Temp/AppData directory with obfuscated arguments
-            if "appdata\\local\\temp" in exe_path or "\\appdata\\roaming" in exe_path:
-                if any(x in cmdline for x in ["-w hidden", "-windowstyle hidden", "/min", "start /b"]):
-                    risk_score += 75
-                    reasons.append(f"Hidden process execution directly from user Temp/AppData: {name}")
-
+        # Rule 2: Parent-Child anomaly (Macro/PDF Exploit)
+        try:
+            parent = proc.parent()
+            if parent and parent.name().lower() in self.VULNERABLE_PARENTS:
+                parent_name = parent.name().lower()
+                if name in self.VULNERABLE_PARENTS[parent_name]:
+                    risk_score += 80
+                    reasons.append(
+                        f"Dangerous Parent-Child lineage: {parent_name} spawned shell {name}"
+                    )
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             pass
+
+        # Rule 3: Execution from a temp directory with hidden arguments
+        temp_hints = ("appdata\\local\\temp", "\\appdata\\roaming", "/tmp/", "/var/folders/")
+        if any(hint in exe_path for hint in temp_hints):
+            if any(x in cmdline for x in ["-w hidden", "-windowstyle hidden", "/min", "start /b"]):
+                risk_score += 75
+                reasons.append(f"Hidden process execution from a temporary directory: {name}")
 
         return min(risk_score, 100), reasons
 
