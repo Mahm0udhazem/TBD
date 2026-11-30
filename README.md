@@ -1,71 +1,61 @@
-# 🛡️ TBD — Autonomous Active Defense & Endpoint Sentinel
+# TBD
 
-**NGAV / EDR research project for ISEF 2026** — a local-first, offline endpoint
-defense engine that detects zero-day ransomware, living-off-the-land (LOLBin)
-abuse, and C2 network activity using behavioral baselines, canary decoy traps,
-and Shannon-entropy analysis.
+TBD is a small offline security tool for Windows. It watches for ransomware
+behavior, suspicious command lines, odd outbound connections, and new startup
+entries. Everything runs on the machine itself. There is no account, no cloud,
+and no telemetry.
 
-![License](https://img.shields.io/github/license/Mahm0udhazem/TBD)
-![Release](https://img.shields.io/github/v/release/Mahm0udhazem/TBD)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
-![Language](https://img.shields.io/badge/language-Python%203.9%2B-yellow)
+This is a research prototype, not a real antivirus. Don't rely on it to protect
+a machine you actually care about. Try it in a VM first, and keep `auto_kill`
+off while you are testing it.
 
----
+## What it does
 
-## ⚠️ Read me first
+- Ransomware canary traps: it drops decoy files in Desktop, Documents,
+  Downloads, and Pictures. If one gets touched, TBD checks the hash and the
+  entropy change, then tries to work out which process did it.
+- Entropy checks: encrypted and packed data has high Shannon entropy, so a jump
+  from around 4 to above 7 is a decent hint that something is encrypting files.
+- Behavioral sentinel: it looks for LOLBin patterns such as `powershell -enc`,
+  `vssadmin delete shadows`, or Office apps spawning a shell.
+- Network watchdog: it flags known reverse-shell ports and script hosts making
+  non-standard outbound connections.
+- Persistence guard: it keeps an eye on Run keys and the Startup folder.
+- File scanner: static PE check with section entropy, suspicious imports, and
+  ransom-note strings.
+- Quarantine vault: it XOR-masks a file so it cannot run, and keeps a manifest
+  so you can restore it later.
+- Air-gap control: one button disables your network adapters if you need to
+  isolate the host, and another brings them back. Needs admin rights.
 
-**TBD is an educational / research prototype built for a science fair.** It is
-not a substitute for a commercial EDR, a kernel driver, or signature-based
-antivirus. Detection is heuristic and polling-based; like every heuristic
-system it can produce false positives. Run it in a lab or virtual machine, and
-keep `auto_kill` disabled when evaluating it on a machine you care about.
+## Get it
 
----
+Grab `TBD_Setup.exe` for the installer or `TBD.exe` for the portable build from
+the [latest release](https://github.com/Mahm0udhazem/TBD/releases/latest).
 
-## ✨ How it works
+To run from source:
 
-### A. Shannon entropy for zero-day cryptor detection
-Encrypted and compressed data has a near-uniform byte distribution. TBD
-computes Shannon entropy over byte windows and Portable Executable (PE)
-sections:
+```bash
+git clone https://github.com/Mahm0udhazem/TBD.git
+cd TBD
+pip install -r requirements.txt
+python TBD.py
+```
 
-$$H(X) = -\sum_{i=1}^{n} P(x_i) \log_2 P(x_i)$$
+Run it as Administrator if you want the network isolation buttons to work.
 
-- Plaintext documents & source code: `H ≈ 3.5 – 5.5`
-- Compiled PE code: `H ≈ 5.8 – 6.5`
-- Encrypted / packed / crypted payloads: `H > 7.3` (max 8.0)
+## How the canary trick works
 
-### B. Canary decoy trapping
-Ransomware crawlers typically walk directories in alphabetical order. TBD
-plants high-priority decoy files (`!00_tbd_sentinel_decoy.docx`) so they sort
-first and get encrypted before real user data, giving the engine a chance to
-react.
+Ransomware usually walks folders in order and encrypts whatever it finds. The
+decoy is named so it shows up first. When it gets hit, TBD compares the bytes
+to the original and measures the entropy change. It then attributes the write
+to the busiest process and stops it, but only if `auto_kill` is on.
 
-### C. Behavioral & network sentinels
-LOLBin command-line heuristics, parent-child anomalies, outbound C2 port
-watching, and registry/startup persistence monitoring run in background
-threads and feed a single alert pipeline.
-
----
-
-## 🚀 Features
-
-- **Ransomware canary traps + entropy analysis** — `core/ransomware_shield.py`
-- **Behavioral process / LOLBin sentinel** — `core/behavioral_engine.py`
-- **Heuristic PE & string scanner** — `core/heuristic_scanner.py`
-- **Outbound C2 / reverse-shell watchdog** — `core/network_sentinel.py`
-- **Registry & startup persistence guard** — `core/persistence_guard.py`
-- **XOR-mask quarantine vault** with lossless recovery — `core/quarantine.py`
-- **Network air-gap kill-switch & restore** — `core/system_controller.py`
-- **Dark-themed dashboard** with English / Arabic (RTL) i18n — `ui/main_window.py`
-
----
-
-## 📁 Repository layout
+## Repository layout
 
 ```
 TBD/
-├── core/                    # detection & response engines
+├── core/                  # detection and response engines
 │   ├── behavioral_engine.py
 │   ├── ransomware_shield.py
 │   ├── heuristic_scanner.py
@@ -76,79 +66,28 @@ TBD/
 │   ├── settings_manager.py
 │   └── i18n.py
 ├── ui/
-│   └── main_window.py       # CustomTkinter dashboard
-├── tests/
-│   ├── test_engine.py       # unit & integration tests
-│   └── simulate_attack.py   # safe ISEF demo suite
+│   └── main_window.py     # CustomTkinter dashboard
 ├── installer/
-│   └── installer_gui.py     # setup wizard source
-├── scripts/                 # board / presentation / screenshot generators
+│   └── installer_gui.py   # setup wizard
 ├── assets/
 │   ├── icon.ico
-│   ├── logo.png
-│   └── screenshots/
-├── TBD.py                   # application entry point
-├── demo_suite.py
+│   └── logo.png
+├── TBD.py                 # application entry point
 ├── requirements.txt
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── LICENSE
 └── README.md
 ```
 
----
-
-## 🖼️ Screenshots
-
-![Dashboard](assets/screenshots/tbd_dashboard.png)
-![Scanner](assets/screenshots/tbd_scanner.png)
-![Processes](assets/screenshots/tbd_processes.png)
-![Demo suite](assets/screenshots/tbd_demo_suite.png)
-
----
-
-## 🔧 Install & run from source
-
-Prerequisites: **Windows 10/11**, **Python 3.9+**.
-
-```bash
-git clone https://github.com/Mahm0udhazem/TBD.git
-cd TBD
-pip install -r requirements.txt
-python TBD.py            # run as Administrator for the air-gap feature
-```
-
-Run the automated test suite:
-
-```bash
-python -m unittest tests/test_engine.py
-```
-
-Run the safe attack simulator:
-
-```bash
-python tests/simulate_attack.py
-```
-
----
-
-## 📦 Build a standalone .exe
+## Build your own exe
 
 ```cmd
 python -m pip install pyinstaller
 python -m PyInstaller --noconsole --onefile --collect-all customtkinter --name "TBD_Sentinel" TBD.py
 ```
 
-Prebuilt binaries are attached to each
-[GitHub Release](https://github.com/Mahm0udhazem/TBD/releases).
+## License and contributions
 
----
-
-## 📄 License
-
-TBD is licensed under the **GNU General Public License v3.0** — see
-[LICENSE](LICENSE). Contributions are welcome; see
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
----
-
-## 🙏 Author
-
-Mahmoud Hazem — ISEF 2026, Systems Software / Cybersecurity category.
+GPL-3.0. See [LICENSE](LICENSE). Issues and pull requests are welcome; have a
+look at [CONTRIBUTING.md](CONTRIBUTING.md) first.

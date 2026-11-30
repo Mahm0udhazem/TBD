@@ -586,7 +586,7 @@ class MainWindow(ctk.CTk):
 
         info_lbl = ctk.CTkLabel(
             self.footer,
-            text="TBD • ISEF Cybersecurity Research Project",
+            text="TBD - Endpoint Defense Sentinel",
             font=ctk.CTkFont(size=11, weight="bold"),
             text_color="#adb5bd"
         )

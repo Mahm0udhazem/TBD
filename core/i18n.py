@@ -100,61 +100,6 @@ STRINGS = {
         "isolation_success": "System network adapters successfully disabled and IP released.",
         "restore_success": "Network adapters re-enabled and IP address renewed successfully.",
 
-        # Demo Suite Strings
-        "demo_title": "[ALERT] TBD Live Threat Simulator (ISEF Judge Presentation)",
-        "demo_subtitle": "Safe & controlled live testing platform for ISEF judge demonstrations • 100% safe simulation",
-        "demo_status_ready": "Status: Ready for judge presentation. Make sure TBD is running side-by-side with this window.",
-        "demo_btn_cleanup": "Clean Up Test Artifacts",
-        "demo_badge_prefix": "Test #",
-
-        "demo1_title": "Simulate Zero-Day Ransomware Encryption Attempt",
-        "demo1_desc": "This button simulates ransomware attempting to encrypt user files on the Desktop with high entropy (7.8/8.0). Watch the TBD screen immediately to see how it detects the encryption attempt and kills the process in under half a second!",
-        "demo1_btn": "Launch Ransomware Test Attack",
-        "demo1_running": "Simulating ransomware attack... Watch the TBD screen now!",
-        "demo1_dialog_title": "Simulation Launched",
-        "demo1_dialog_msg": "Successfully simulated canary file encryption attempt!\nFile: {}\n\nWatch the TBD screen: you'll see a red alert showing real-time encryption detection and attack termination!",
-        "demo1_done": "Ransomware simulation complete! Check for the red alert in TBD.",
-
-        "demo2_title": "Simulate Living-Off-The-Land (PowerShell / VSSAdmin)",
-        "demo2_desc": "Launches a hidden, Base64-obfuscated PowerShell script and attempts to invoke backup-deleting commands. Watch TBD detect the process, classify it as high-risk, and terminate it immediately.",
-        "demo2_btn": "Launch Hidden Exploit Script",
-        "demo2_running": "Launching hidden LOLBin script...",
-        "demo2_dialog_title": "Script Launched",
-        "demo2_dialog_msg": "A hidden, Base64-obfuscated PowerShell command has been launched!\n\nCheck the Event Logs or Active Processes tab in TBD to see how it detects the behavioral camouflage and assigns a high risk score!",
-        "demo2_done": "LOLBin script launched. Check TBD event logs.",
-
-        "demo3_title": "Simulate Outbound Backdoor Connection (Port 4444)",
-        "demo3_desc": "Attempts to open a suspicious outbound connection on port 4444, famously used by spyware. Watch TBD's Network Sentinel detect the suspicious port and immediately close the connection to protect the system.",
-        "demo3_btn": "Launch Outbound Spy Connection",
-        "demo3_running": "Attempting suspicious outbound connection on port 4444...",
-        "demo3_dialog_title": "Connection Attempted",
-        "demo3_dialog_msg": "An outbound connection attempt on port 4444 (known Metasploit Reverse Shell port) has been made.\n\nTBD's Network Sentinel is scanning and containing any unauthorized outbound connection.",
-        "demo3_done": "Port 4444 connection checked in TBD.",
-
-        "demo4_title": "Simulate Auto-Run Registry Key Injection",
-        "demo4_desc": "Attempts to inject a new key into the Windows Registry (Run Key) to auto-launch on boot. TBD's Persistence Guard detects the registry change and fires an immediate security alert in the logs.",
-        "demo4_btn": "Inject Auto-Start Registry Key",
-        "demo4_running": "Attempting to inject a startup registry key...",
-        "demo4_dialog_title": "Registry Key Injected",
-        "demo4_dialog_msg": "A test auto-run key named 'TBD_Judge_Demo_Persistence' has been added.\n\nTBD's Persistence Guard will detect the change and fire it as a registry breach alert in the Event Logs!",
-        "demo4_done": "Registry key injected! Check TBD event logs.",
-
-        "demo5_title": "Generate Mock Packed Malware Sample on Desktop",
-        "demo5_desc": "Creates a fake file on the Desktop with encryption characteristics and suspicious content, so you can ask the judges to scan it in TBD's File Scanner tab and see the section analysis, entropy, and quarantine button.",
-        "demo5_btn": "Generate Test Sample on Desktop",
-        "demo5_running": "Generating mock malware sample...",
-        "demo5_dialog_title": "Sample Created Successfully",
-        "demo5_dialog_msg": "A test sample file has been created on the Desktop:\n{}\n\nNext steps for judges:\n1. Open the 'File Scanner' tab in TBD.\n2. Select this file and click 'Deep Scan'.\n3. TBD will show high entropy (7.8/8.0), classify it as malicious (100/100), and offer to quarantine it!",
-        "demo5_done": "Sample created: {} on Desktop.",
-
-        "demo_cleanup_title": "Cleanup Complete",
-        "demo_cleanup_msg": "Cleaned up: {}",
-        "demo_cleanup_none": "No test artifacts found",
-        "demo_cleanup_regkey": "Test registry key",
-        "demo_cleanup_sample": "Sample file from Desktop",
-
-        "demo_error": "Error",
-        "demo_error_msg": "Could not execute simulation: {}"
     },
     
     "ar": {
@@ -253,61 +198,6 @@ STRINGS = {
         "isolation_success": "تم فصل كروت الشبكة بنجاح وعزل الجهاز عن أي خطر خارجي.",
         "restore_success": "تمت إعادة تشغيل الشبكة والإنترنت بنجاح.",
 
-        # Demo Suite Strings
-        "demo_title": "[ALERT] منصة اختبار TBD الحية (عرض أمام لجان التحكيم ISEF)",
-        "demo_subtitle": "منصة اختبار حية للمشروع أمام لجان التحكيم • محاكاة آمنة ومتحكم بها 100%",
-        "demo_status_ready": "الحالة: جاهز للعرض أمام لجان التحكيم. تأكد أن برنامج TBD مفتوح بجانب هذه النافذة.",
-        "demo_btn_cleanup": "تنظيف مخلفات الاختبار",
-        "demo_badge_prefix": "اختبار #",
-
-        "demo1_title": "محاكاة هجوم فيروس فدية مشفر (Ransomware Encryption Attack)",
-        "demo1_desc": "يقوم هذا الزر بمحاكاة فيروس فدية يحاول تشفير ملفات المستخدم على سطح المكتب بإنتروبيا عالية (7.8/8.0). انظر لشاشة TBD فوراً لتشاهد كيف يرصد محاولة التشفير ويقتل العملية في أقل من نصف ثانية!",
-        "demo1_btn": "إطلاق هجوم الفدية التجريبي",
-        "demo1_running": "جاري محاكاة هجوم الفدية... راقب شاشة TBD الآن!",
-        "demo1_dialog_title": "تم إطلاق المحاكاة",
-        "demo1_dialog_msg": "تمت محاكاة محاولة تشفير ملف الطعم بنجاح!\nالمسار: {}\n\nانظر إلى شاشة TBD: ستشاهد تنبيهاً باللون الأحمر يوضح رصد التشفير اللحظي وتوقف الهجوم!",
-        "demo1_done": "نجحت محاكاة الفدية! تأكد من ظهور التنبيه الأحمر في TBD.",
-
-        "demo2_title": "محاكاة استغلال أوامر الويندوز الخفية (LOLBin Obfuscation)",
-        "demo2_desc": "يقوم بتشغيل سكريبت مموّه ومخفي بتقنية Base64، ومحاولة استدعاء أوامر حذف النسخ الاحتياطية. ستشاهد TBD يكتشف العملية ويصنفها بدرجة خطورة عالية ويوقفها فوراً.",
-        "demo2_btn": "إطلاق سكريبت الاختراق الخفي",
-        "demo2_running": "جاري إطلاق سكريبت الـ LOLBin المخفي...",
-        "demo2_dialog_title": "تم تشغيل السكريبت",
-        "demo2_dialog_msg": "تم إطلاق أمر PowerShell مخفي ومموّه بنظام Base64!\n\nانظر إلى تبويب (سجل الأحداث) أو (البرامج النشطة) في TBD لرؤية كيف يكتشف التمويه السلوكي ويعطيه درجة خطورة عالية!",
-        "demo2_done": "تم إطلاق سكريبت الـ LOLBin. افحص سجل TBD.",
-
-        "demo3_title": "محاكاة فتح اتصال خلفي مع مخترق (C2 / Reverse Shell)",
-        "demo3_desc": "يحاول فتح اتصال خارجي مشبوه عبر المنفذ 4444 الشهير ببرمجيات التجسس. ستلاحظ TBD يرصد المنفذ المشبوه ويغلق الاتصال فوراً لحماية خصوصية الجهاز.",
-        "demo3_btn": "إطلاق اتصال تجسس خارجي",
-        "demo3_running": "جاري محاولة فتح اتصال خارجي مشبوه على المنفذ 4444...",
-        "demo3_dialog_title": "تمت المحاولة",
-        "demo3_dialog_msg": "تمت محاولة فتح اتصال خارجي على المنفذ 4444 (المعروف بـ Metasploit Reverse Shell).\n\nمراقب الشبكة في TBD يقوم بفحص وتطويق أي اتصال خارجي غير مصرح به.",
-        "demo3_done": "تم فحص اتصال المنفذ 4444 في TBD.",
-
-        "demo4_title": "محاكاة تثبيت فيروس في بدء التشغيل (Startup Persistence)",
-        "demo4_desc": "يحاول حقن مفتاح جديد داخل سجل الويندوز (Run Key) ليعمل تلقائياً مع فتح الجهاز. يرصد TBD التغيير في الـ Registry ويطلقه كتنبيه أمني فوري في السجلات.",
-        "demo4_btn": "حقن مفتاح تثبيت تلقائي في السجل",
-        "demo4_running": "جاري محاولة إضافة مفتاح إقلاع في الـ Registry...",
-        "demo4_dialog_title": "تم حقن المفتاح في السجل",
-        "demo4_dialog_msg": "تمت إضافة مفتاح تشغيل تلقائي تجريبي باسم 'TBD_Judge_Demo_Persistence'.\n\nحامي بدء التشغيل في TBD سيكتشف التغيير ويطلقه في سجل الأحداث (Logs) كإنذار اختراق للـ Registry!",
-        "demo4_done": "تم حقن المفتاح بنجاح! راقب سجل أحداث TBD.",
-
-        "demo5_title": "إنشاء عينة خبيثة وهمية لفحصها بالفاحص الذكي (Heuristic Scanner)",
-        "demo5_desc": "ينشئ ملفاً وهمياً على سطح المكتب يحمل خصائص تشفير ومحتوى مشبوه، لتطلب من الحكام فحصه في تبويب (فحص الملفات) داخل TBD ورؤية تحليل الأقسام والإنتروبيا وزر العزل.",
-        "demo5_btn": "إنشاء العينة التجريبية على سطح المكتب",
-        "demo5_running": "جاري إنشاء العينة الخبيثة الوهمية...",
-        "demo5_dialog_title": "تم إنشاء العينة بنجاح",
-        "demo5_dialog_msg": "تم إنشاء ملف العينة على سطح المكتب باسم:\n{}\n\nالخطوة التالية أمام الحكام:\n1. افتح تبويب 'فحص الملفات' (File Scanner) في TBD.\n2. اختر هذا الملف واضغط 'بدء الفحص العميق'.\n3. سيعرض البرنامج للحكام إنتروبيا الملف العالية (7.8/8.0) وتصنيفه كتهديد خبيث 100/100 مع إمكانية نقله لقبو العزل!",
-        "demo5_done": "تم إنشاء العينة: {} على سطح المكتب.",
-
-        "demo_cleanup_title": "تم التنظيف",
-        "demo_cleanup_msg": "تم تنظيف: {}",
-        "demo_cleanup_none": "لا توجد مخلفات مؤقتة",
-        "demo_cleanup_regkey": "مفتاح السجل التجريبي",
-        "demo_cleanup_sample": "ملف العينة من سطح المكتب",
-
-        "demo_error": "خطأ",
-        "demo_error_msg": "تعذر تنفيذ المحاكاة: {}"
     }
 }
 

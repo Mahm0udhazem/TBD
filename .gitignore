@@ -1,4 +1,4 @@
-# Build artifacts & compiled executables
+# Build artifacts and compiled executables
 dist/
 build/
 history/
@@ -7,12 +7,7 @@ __pycache__/
 *.exe
 *.spec
 
-# Local / generated ISEF artifacts (kept as release assets, not source)
+# Local media and generated documents
 *.jpg
 *.pptx
 *.pdf
-ISEF_*.html
-ISEF_*.txt
-assets/gifs/
-assets/test_*
-assets/ISEF_*

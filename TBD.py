@@ -1,6 +1,5 @@
 """
 TBD: Autonomous Threat Defense & Endpoint Sentinel (NGAV/EDR)
-International Science and Engineering Fair (ISEF) Project
 Author: Mahmoud Hazem
 
 Next-Generation Antivirus (NGAV) and Host-based Intrusion Prevention System (HIPS).
