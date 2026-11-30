@@ -7,18 +7,12 @@ __pycache__/
 *.exe
 *.spec
 
-# Personal / Local ISEF Demo, Presentation & Board tools
-demo_suite.py
-installer/
-scripts/
-ISEF_*
+# Local / generated ISEF artifacts (kept as release assets, not source)
+*.jpg
 *.pptx
 *.pdf
-tests/simulate_attack.py
-
-# Temporary & non-public assets
+ISEF_*.html
+ISEF_*.txt
 assets/gifs/
 assets/test_*
 assets/ISEF_*
-*.jpg
-

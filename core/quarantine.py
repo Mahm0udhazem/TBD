@@ -7,8 +7,9 @@ from pathlib import Path
 class QuarantineManager:
     """
     Secure Quarantine Vault:
-    Isolates malicious files by encrypting their payload with an XOR key,
-    scrambling file extensions, and storing metadata for safe recovery or permanent deletion.
+    Isolates malicious files by obfuscating their payload with a reversible
+    XOR mask (not cryptographic encryption), and storing metadata for safe
+    recovery or permanent deletion.
     """
 
     VAULT_DIR = Path.home() / ".tbd_quarantine"
