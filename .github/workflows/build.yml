@@ -106,7 +106,7 @@ jobs:
           body: |
             TBD ${{ inputs.release_tag }}
 
-            Bug-fix release. No ISEF, demo, or test material is included.
+            Bug-fix release. No demo or test material is included.
 
             Fixes:
             - Behavioral detection no longer skips all rules when a process blocks access to its executable.
