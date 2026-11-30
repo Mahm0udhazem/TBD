@@ -23,8 +23,11 @@ off while you are testing it.
 - Persistence guard: it keeps an eye on Run keys and the Startup folder.
 - File scanner: static PE check with section entropy, suspicious imports, and
   ransom-note strings.
-- Offline signatures: a local JSON database of hashes and patterns, scanned by
-  the Rust core with a "Quick offline scan" action. No network access.
+- Offline signatures: a local JSON database of hashes and patterns plus local
+  YARA-style rules, evaluated by the Rust core with a "Quick offline scan"
+  action. No network access.
+- Per-process firewall: optionally block outbound traffic for any process that
+  opens a suspicious connection.
 - Live File Guard: real-time folder watching that scans files as they change
   and quarantines threats automatically, entirely offline.
 - Quarantine vault: it encrypts files with AES-GCM when the Rust core is

@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   just the direct parent.
 - Live File Guard: offline real-time folder monitoring through the native
   watcher, with automatic quarantine of detected threats and a polling fallback.
+- Local YARA-style rules (`assets/rules.yar`) evaluated in Rust, combined with
+  the hash/pattern signature database.
+- Optional per-process outbound firewall blocking for suspicious network
+  connections, controlled from Settings.
 
 ## [1.0.1] - 2026-11-30
 

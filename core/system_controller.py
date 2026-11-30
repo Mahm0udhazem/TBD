@@ -148,6 +148,35 @@ class SystemController:
         return False, "Network restore is not supported on this platform."
 
 
+    @classmethod
+    def block_process_network(cls, executable: str) -> tuple[bool, str]:
+        """Block outbound traffic for one executable using the OS firewall."""
+        if not cls.is_admin():
+            return False, "Administrator/root privileges required to edit firewall rules."
+        if os.name == "nt":
+            import hashlib
+            rule_name = "TBD_Block_" + hashlib.sha256(executable.encode("utf-8")).hexdigest()[:12]
+            ok, detail = _run([
+                "netsh", "advfirewall", "firewall", "add", "rule",
+                f"name={rule_name}", "dir=out", "action=block",
+                f'program="{executable}"', "enable=yes",
+            ])
+            return ok, detail or f"Outbound traffic blocked for {executable}"
+        return False, "Per-process firewall blocking is available on Windows in this build."
+
+    @classmethod
+    def unblock_process_network(cls, executable: str) -> tuple[bool, str]:
+        if not cls.is_admin():
+            return False, "Administrator/root privileges required to edit firewall rules."
+        if os.name == "nt":
+            import hashlib
+            rule_name = "TBD_Block_" + hashlib.sha256(executable.encode("utf-8")).hexdigest()[:12]
+            ok, detail = _run([
+                "netsh", "advfirewall", "firewall", "delete", "rule", f"name={rule_name}"
+            ])
+            return ok, detail or f"Firewall rule removed for {executable}"
+        return False, "Per-process firewall blocking is available on Windows in this build."
+
     @staticmethod
     def get_system_telemetry() -> dict:
         try:

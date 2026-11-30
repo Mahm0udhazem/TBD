@@ -60,7 +60,11 @@ class Bridge(QObject):
         self.shields = {
             "behavioral": BehavioralEngine(alert_callback=callback, auto_kill=auto_kill),
             "ransomware": RansomwareShield(alert_callback=callback, auto_kill=auto_kill, enabled_locations=locations),
-            "network": NetworkSentinel(alert_callback=callback, auto_terminate=auto_kill),
+            "network": NetworkSentinel(
+                alert_callback=callback,
+                auto_terminate=auto_kill,
+                block_network=bool(self.config.get("per_process_firewall", True)),
+            ),
             "persistence": PersistenceGuard(alert_callback=callback),
         }
         self.live_watch = LiveWatch(
@@ -378,6 +382,8 @@ class Bridge(QObject):
                 shield.auto_kill = auto_kill
             if hasattr(shield, "auto_terminate"):
                 shield.auto_terminate = auto_kill
+            if hasattr(shield, "block_network"):
+                shield.block_network = bool(self.config.get("per_process_firewall", True))
         was_running = self.shields["ransomware"].is_running
         locations = self.config.get("canary_locations", {})
         self.shields["ransomware"].apply_locations(locations)

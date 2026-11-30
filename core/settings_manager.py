@@ -27,6 +27,7 @@ class SettingsManager:
         "theme": "Dark",
         "auto_start": True,
         "auto_kill": True,
+        "per_process_firewall": True,
         "sensitivity": "Normal",
         "minimize_to_tray": False,
         "canary_locations": {

@@ -3,6 +3,8 @@ import threading
 import psutil
 from typing import Callable, Optional
 
+from core.system_controller import SystemController
+
 class NetworkSentinel:
     """
     Real-Time Outbound Connection & C2 Reverse Shell Watchdog:
@@ -16,9 +18,11 @@ class NetworkSentinel:
         "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe"
     }
 
-    def __init__(self, alert_callback: Optional[Callable[[str, str, dict], None]] = None, auto_terminate: bool = True):
+    def __init__(self, alert_callback: Optional[Callable[[str, str, dict], None]] = None,
+                 auto_terminate: bool = True, block_network: bool = False):
         self.alert_callback = alert_callback
         self.auto_terminate = auto_terminate
+        self.block_network = block_network
         self.is_running = False
         self._thread: Optional[threading.Thread] = None
         self.flagged_conns = set()
@@ -100,6 +104,14 @@ class NetworkSentinel:
                                 action = "TERMINATED"
                             except Exception:
                                 action = "Termination Failed"
+
+                        if self.block_network:
+                            try:
+                                executable = proc.exe()
+                                blocked, _ = SystemController.block_process_network(executable)
+                                action += " + firewall block" if blocked else " + firewall block failed"
+                            except Exception:
+                                action += " + firewall block failed"
 
                         alert_msg = (
                             f"NETWORK C2 THREAT [{action}]: Process {proc_name} (PID: {pid}) "

@@ -81,6 +81,16 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "Block network per process"; color: Theme.text; font.pixelSize: 12 }
+                            Label { text: "Offline firewall rule for any process that opens a suspicious connection."; color: Theme.muted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        }
+                        Switch { checked: cfg.per_process_firewall !== false; onToggled: cfg.per_process_firewall = checked }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
                         Label { text: bridge.strings.settings_sensitivity || "Sensitivity"; color: Theme.text; Layout.fillWidth: true }
                         ComboBox {
                             model: ["Normal", "High", "Strict"]

@@ -4,7 +4,6 @@ Uses the native watcher when the Rust core is installed. Without it, a small
 polling fallback keeps the feature usable instead of leaving it dead.
 """
 
-import hashlib
 import json
 import os
 import threading
@@ -18,7 +17,7 @@ except ImportError:
 
 from core.heuristic_scanner import HeuristicScanner
 from core.quarantine import QuarantineManager
-from core.signature_engine import load_signatures
+from core.signature_engine import check_file, load_signatures
 
 LOCATION_PATHS = {
     "desktop": Path.home() / "Desktop",
@@ -123,17 +122,14 @@ class LiveWatch:
                 return
             self._last_seen[path] = now
 
-            digest = hashlib.sha256(target.read_bytes()).hexdigest()
-            signature_hit = digest in self.signatures.get("hashes", [])
+            signature = check_file(target, self.signatures)
             scan = HeuristicScanner.scan_file(str(target), self.sensitivity)
-            malicious = scan.get("verdict") == "MALICIOUS" or signature_hit
+            malicious = scan.get("verdict") == "MALICIOUS" or bool(signature["findings"])
 
             if not malicious:
                 return
 
-            reasons = list(scan.get("findings", []))
-            if signature_hit:
-                reasons.insert(0, f"Offline signature match: {digest}")
+            reasons = list(signature["findings"]) + list(scan.get("findings", []))
 
             action = "detected"
             if self.auto_kill:

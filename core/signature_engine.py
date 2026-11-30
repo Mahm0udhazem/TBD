@@ -14,7 +14,9 @@ try:
 except ImportError:
     tbd_core = None
 
-DEFAULT_SIGNATURES = Path(__file__).resolve().parent.parent / "assets" / "signatures.json"
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_SIGNATURES = BASE_DIR / "assets" / "signatures.json"
+DEFAULT_RULES = BASE_DIR / "assets" / "rules.yar"
 
 
 def load_signatures(path=None) -> dict:
@@ -22,12 +24,44 @@ def load_signatures(path=None) -> dict:
     try:
         with open(source, "r", encoding="utf-8") as handle:
             data = json.load(handle)
+        rules = DEFAULT_RULES.read_text(encoding="utf-8") if DEFAULT_RULES.exists() else ""
         return {
             "hashes": list(data.get("hashes", [])),
             "patterns": list(data.get("patterns", [])),
+            "rules": rules,
         }
     except Exception:
-        return {"hashes": [], "patterns": []}
+        return {"hashes": [], "patterns": [], "rules": ""}
+
+
+def check_file(path, signatures=None) -> dict:
+    """Check one file against hashes, patterns and local YARA-style rules."""
+    signatures = signatures or load_signatures()
+    data = Path(path).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    findings = []
+    score = 0
+
+    if digest in signatures.get("hashes", []):
+        score += 90
+        findings.append(f"Known malicious SHA-256: {digest}")
+    lower = data.lower()
+    for pattern in signatures.get("patterns", []):
+        if pattern.encode("utf-8", "ignore") in lower:
+            score += 40
+            findings.append(f"Signature pattern matched: {pattern}")
+    if tbd_core is not None and signatures.get("rules"):
+        try:
+            rules = json.loads(tbd_core.match_rules(data, signatures["rules"]))
+            for rule in rules:
+                score += 60
+                findings.append(
+                    f"YARA rule matched: {rule.get('name', '?')} "
+                    f"({', '.join(rule.get('matched_strings', []))})"
+                )
+        except Exception:
+            pass
+    return {"sha256": digest, "findings": findings, "score": min(score, 100)}
 
 
 def scan_path(path, signatures=None) -> dict:

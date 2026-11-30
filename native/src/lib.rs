@@ -389,6 +389,17 @@ fn scan_directory(path: &str, signatures_json: &str) -> String {
                     findings.push(format!("Signature pattern matched: {}", pattern));
                 }
             }
+            if let Some(rules_text) = signatures.get("rules").and_then(|value| value.as_str()) {
+                let matched: Vec<serde_json::Value> =
+                    serde_json::from_str(&match_rules(&data, rules_text)).unwrap_or_default();
+                for rule in matched {
+                    score += 60;
+                    findings.push(format!(
+                        "YARA rule matched: {}",
+                        rule.get("name").and_then(|value| value.as_str()).unwrap_or("?")
+                    ));
+                }
+            }
             let entropy = shannon(&data);
             if entropy > 7.4 {
                 score += 25;
@@ -459,6 +470,120 @@ fn stop_watcher(handle: usize) {
     }
 }
 
+/// Minimal offline YARA-style matcher.
+/// Supports rules with string/hex patterns and conditions using:
+/// any of them, all of them, $name, filesize > N, filesize < N,
+/// entropy > N, entropy < N, pe, combined with "and" / "or".
+#[pyfunction]
+fn match_rules(data: &[u8], rules_text: &str) -> String {
+    let lower: Vec<u8> = data.iter().map(|b| b.to_ascii_lowercase()).collect();
+    let entropy = shannon(data);
+    let is_pe = data.starts_with(b"MZ");
+    let mut matched_rules: Vec<serde_json::Value> = Vec::new();
+
+    let mut rest = rules_text;
+    while let Some(start) = rest.find("rule ") {
+        let after = &rest[start + 5..];
+        let name_end = after.find('{').unwrap_or(after.len());
+        let name = after[..name_end].trim().to_string();
+        let body_end = after.find('}').unwrap_or(after.len());
+        let body = &after[name_end.min(after.len())..body_end.min(after.len())];
+
+        let mut patterns: Vec<(String, Vec<u8>, bool)> = Vec::new(); // (id, needle, matched)
+        let mut condition = String::new();
+        let mut in_strings = false;
+        let mut in_condition = false;
+        for raw_line in body.lines() {
+            let line = raw_line.trim();
+            if line.starts_with("strings:") {
+                in_strings = true;
+                in_condition = false;
+                continue;
+            }
+            if line.starts_with("condition:") {
+                in_condition = true;
+                in_strings = false;
+                condition.push_str(line.trim_start_matches("condition:").trim());
+                condition.push(' ');
+                continue;
+            }
+            if in_condition {
+                condition.push_str(line);
+                condition.push(' ');
+                continue;
+            }
+            if in_strings && line.starts_with('$') {
+                if let Some(eq) = line.find('=') {
+                    let literal = line[eq + 1..].trim();
+                    let needle = if literal.starts_with('"') && literal.ends_with('"') && literal.len() >= 2 {
+                        literal[1..literal.len() - 1].to_ascii_lowercase().into_bytes()
+                    } else if literal.starts_with('{') && literal.ends_with('}') {
+                        literal[1..literal.len() - 1]
+                            .split_whitespace()
+                            .filter_map(|token| u8::from_str_radix(token.trim_start_matches("0x"), 16).ok())
+                            .collect::<Vec<u8>>()
+                    } else {
+                        Vec::new()
+                    };
+                    if !needle.is_empty() {
+                        let identifier = line[..eq].trim().to_string();
+                        let hit = contains(&lower, &needle);
+                        patterns.push((identifier, needle, hit));
+                    }
+                }
+            }
+        }
+
+        let condition = condition.trim().to_ascii_lowercase();
+        let eval_term = |term: &str| -> bool {
+            let term = term.trim();
+            if term == "any of them" {
+                return patterns.iter().any(|(_, _, hit)| *hit);
+            }
+            if term == "all of them" {
+                return !patterns.is_empty() && patterns.iter().all(|(_, _, hit)| *hit);
+            }
+            if term == "pe" {
+                return is_pe;
+            }
+            if term.starts_with('$') {
+                return patterns.iter().find(|(id, _, _)| id == term).map(|(_, _, hit)| *hit).unwrap_or(false);
+            }
+            if let Some(value) = term.strip_prefix("filesize > ") {
+                return (data.len() as f64) > value.trim().parse::<f64>().unwrap_or(f64::MAX);
+            }
+            if let Some(value) = term.strip_prefix("filesize < ") {
+                return (data.len() as f64) < value.trim().parse::<f64>().unwrap_or(0.0);
+            }
+            if let Some(value) = term.strip_prefix("entropy > ") {
+                return entropy > value.trim().parse::<f64>().unwrap_or(f64::MAX);
+            }
+            if let Some(value) = term.strip_prefix("entropy < ") {
+                return entropy < value.trim().parse::<f64>().unwrap_or(0.0);
+            }
+            false
+        };
+
+        let mut condition_ok = false;
+        for or_group in condition.split(" or ") {
+            if or_group.split(" and ").all(eval_term) && !or_group.trim().is_empty() {
+                condition_ok = true;
+                break;
+            }
+        }
+        if condition_ok {
+            matched_rules.push(json!({
+                "name": name,
+                "matched_strings": patterns.iter().filter(|(_, _, hit)| *hit).map(|(id, _, _)| id).collect::<Vec<_>>()
+            }));
+        }
+
+        let consumed = (body_end + 1).min(after.len());
+        rest = &after[consumed..];
+    }
+    json!(matched_rules).to_string()
+}
+
 #[pymodule]
 fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(entropy, module)?)?;
@@ -471,5 +596,6 @@ fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(scan_directory, module)?)?;
     module.add_function(wrap_pyfunction!(watch_paths, module)?)?;
     module.add_function(wrap_pyfunction!(stop_watcher, module)?)?;
+    module.add_function(wrap_pyfunction!(match_rules, module)?)?;
     Ok(())
 }
