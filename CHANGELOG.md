@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it when installed and falls back to the pure-Python implementation otherwise.
 - AES-GCM authenticated quarantine when the native core is available, with
   automatic fallback to the old XOR mask for legacy entries.
-- New vector logo in `assets/logo_v2.svg` and `assets/logo_v2.png`.
+- New vector logo in `assets/logo.svg` and `assets/logo.png`.
 - Release publishing now requires an explicit `publish` input in CI, so builds
   can be produced without publishing them.
 - Offline signature engine with a local JSON database, a fast Rust directory

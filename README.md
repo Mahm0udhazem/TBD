@@ -84,10 +84,13 @@ TBD/
 │   ├── main_window.py     # legacy CustomTkinter dashboard
 │   └── qml/               # responsive QML interface
 ├── installer/
-│   └── installer_gui.py   # setup wizard
+│   └── tbd_installer.iss   # native Windows setup wizard
 ├── assets/
 │   ├── icon.ico
-│   └── logo.png
+│   ├── logo.svg
+│   ├── logo.png
+│   ├── signatures.json
+│   └── rules.yar
 ├── native/                # optional Rust core (entropy and PE analysis)
 ├── TBD.py                 # application entry point
 ├── requirements.txt

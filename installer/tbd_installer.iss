@@ -11,7 +11,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\TBD
 DefaultGroupName=TBD
 OutputDir=..\dist
-OutputBaseFilename=TBD_Setup_Native
+OutputBaseFilename=TBD_Setup
 SetupIconFile=..\assets\icon.ico
 Compression=lzma2
 SolidCompression=yes
@@ -31,7 +31,7 @@ Name: "startup"; Description: "Launch TBD automatically when Windows starts"; Gr
 
 [Files]
 Source: "..\dist\TBD.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\assets\logo_v2.png"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\logo.png"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\signatures.json"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\assets\rules.yar"; DestDir: "{app}\assets"; Flags: ignoreversion
 

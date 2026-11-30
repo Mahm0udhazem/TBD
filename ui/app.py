@@ -143,7 +143,7 @@ class Bridge(QObject):
             base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
         else:
             base = Path(__file__).resolve().parent.parent
-        logo = base / "assets" / "logo_v2.png"
+        logo = base / "assets" / "logo.png"
         return str(logo) if logo.exists() else ""
 
     @Property(bool, notify=settingsChanged)
