@@ -83,6 +83,16 @@ Item {
                         Layout.fillWidth: true
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Label { text: "Use offline signatures"; color: Theme.text; font.pixelSize: 12 }
+                            Label { text: "Optional local hash and YARA layer. Signature-free detection stays active when off."; color: Theme.muted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        }
+                        Switch { checked: cfg.use_signatures === true; onToggled: cfg.use_signatures = checked }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ColumnLayout {
+                            Layout.fillWidth: true
                             Label { text: "Block network per process"; color: Theme.text; font.pixelSize: 12 }
                             Label { text: "Offline firewall rule for any process that opens a suspicious connection."; color: Theme.muted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         }

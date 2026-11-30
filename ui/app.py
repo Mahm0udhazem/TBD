@@ -72,6 +72,7 @@ class Bridge(QObject):
             auto_kill=auto_kill,
             enabled_locations=locations,
             sensitivity=self.config.get("sensitivity", "Normal"),
+            use_signatures=bool(self.config.get("use_signatures", False)),
         )
         self._log("SENTINEL", "TBD started. All shields are available.")
 
@@ -302,7 +303,10 @@ class Bridge(QObject):
     def quickScan(self):
         from core.signature_engine import scan_user_folders
 
-        report = scan_user_folders()
+        signatures = None
+        if not self.config.get("use_signatures", False):
+            signatures = {"hashes": [], "patterns": [], "rules": ""}
+        report = scan_user_folders(signatures)
         lines = [
             f"Offline quick scan",
             f"Files scanned:  {report.get('scanned', 0)}",

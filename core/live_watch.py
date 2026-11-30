@@ -31,17 +31,28 @@ DEBOUNCE_SECONDS = 1.0
 
 
 class LiveWatch:
-    def __init__(self, alert_callback, auto_kill=True, enabled_locations=None, sensitivity="Normal"):
+    def __init__(self, alert_callback, auto_kill=True, enabled_locations=None,
+                 sensitivity="Normal", use_signatures=False):
         self.alert_callback = alert_callback
         self.auto_kill = auto_kill
         self.sensitivity = sensitivity
+        self.use_signatures = use_signatures
         self.is_running = False
         self._handle = 0
         self._stop = threading.Event()
         self._thread = None
         self._last_seen = {}
-        self.signatures = load_signatures()
+        self.signatures = self._signature_source()
         self.apply_locations(enabled_locations)
+
+    def _signature_source(self):
+        if self.use_signatures:
+            return load_signatures()
+        return {"hashes": [], "patterns": [], "rules": ""}
+
+    def set_use_signatures(self, enabled):
+        self.use_signatures = bool(enabled)
+        self.signatures = self._signature_source()
 
     def apply_locations(self, enabled_locations=None):
         if not enabled_locations:

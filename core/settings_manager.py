@@ -28,6 +28,7 @@ class SettingsManager:
         "auto_start": True,
         "auto_kill": True,
         "per_process_firewall": True,
+        "use_signatures": False,
         "sensitivity": "Normal",
         "minimize_to_tray": False,
         "canary_locations": {
