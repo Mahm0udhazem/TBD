@@ -1,0 +1,17 @@
+[package]
+name = "tbd_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "tbd_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py38"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

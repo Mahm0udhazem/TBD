@@ -44,6 +44,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 200
                 radius: Theme.radius
                 color: Theme.surface
                 border.color: Theme.border
@@ -83,6 +84,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 120
                 radius: Theme.radius
                 color: Theme.surface
                 border.color: Theme.border

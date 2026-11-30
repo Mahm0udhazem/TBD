@@ -1,9 +1,16 @@
-import os
-import math
 import hashlib
-import pefile
+import json
+import math
+import os
 from pathlib import Path
 from typing import Optional
+
+import pefile
+
+try:
+    import tbd_core
+except ImportError:
+    tbd_core = None
 
 class HeuristicScanner:
     """
@@ -74,6 +81,21 @@ class HeuristicScanner:
         file_size = len(raw_bytes)
         file_sha256 = hashlib.sha256(raw_bytes).hexdigest()
         file_md5 = hashlib.md5(raw_bytes).hexdigest()
+
+        if tbd_core is not None:
+            try:
+                native = json.loads(tbd_core.scan_bytes(raw_bytes, sensitivity))
+                native.update({
+                    "filename": p.name,
+                    "filepath": str(p.resolve()),
+                    "filesize_bytes": file_size,
+                    "sha256": file_sha256,
+                    "md5": file_md5,
+                })
+                return native
+            except Exception:
+                pass
+
         overall_entropy = cls.calculate_entropy(raw_bytes)
 
         risk_score = 0

@@ -81,6 +81,7 @@ TBD/
 ├── assets/
 │   ├── icon.ico
 │   └── logo.png
+├── native/                # optional Rust core (entropy and PE analysis)
 ├── TBD.py                 # application entry point
 ├── requirements.txt
 ├── CHANGELOG.md

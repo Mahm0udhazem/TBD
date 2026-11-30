@@ -6,6 +6,8 @@ __pycache__/
 *.py[cod]
 *.exe
 *.spec
+wheels/
+native/target/
 
 # Local media and generated documents
 *.jpg

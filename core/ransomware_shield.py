@@ -10,6 +10,11 @@ from typing import Callable, Optional
 
 import psutil
 
+try:
+    import tbd_core
+except ImportError:
+    tbd_core = None
+
 
 class RansomwareShield:
     CANARY_NAME = "!00_tbd_sentinel_decoy.docx"
@@ -63,6 +68,8 @@ class RansomwareShield:
 
     @staticmethod
     def calculate_entropy(data: bytes) -> float:
+        if tbd_core is not None:
+            return tbd_core.entropy(data)
         if not data:
             return 0.0
         entropy = 0.0

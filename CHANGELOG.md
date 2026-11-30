@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Python engines now talk to the interface through a Qt bridge instead of
   direct widget calls.
 
+### Added
+- Optional Rust native core (`native/`) with fast Shannon entropy and static PE
+  analysis. Python uses it when installed and falls back to the pure-Python
+  implementation otherwise.
+
 ## [1.0.1] - 2026-11-30
 
 ### Fixed
