@@ -273,6 +273,38 @@ class Bridge(QObject):
             self.refreshQuarantine()
 
     @Slot()
+    def quickScan(self):
+        from core.signature_engine import scan_user_folders
+
+        report = scan_user_folders()
+        lines = [
+            f"Offline quick scan",
+            f"Files scanned:  {report.get('scanned', 0)}",
+            f"Threats found:  {report.get('threats', 0)}",
+            "-" * 75,
+        ]
+        for item in report.get("results", [])[:50]:
+            lines.append(
+                f"[{item.get('score', 0)}] {item.get('path', '')}"
+            )
+            for finding in item.get("findings", []):
+                lines.append(f"    {finding}")
+        self._scan_result = {
+            "filename": "Offline quick scan",
+            "filepath": "Desktop, Documents, Downloads",
+            "sha256": "-",
+            "overall_entropy": 0,
+            "max_window_entropy": 0,
+            "is_pe": False,
+            "verdict": "CLEAN",
+            "risk_score": 0,
+            "findings": lines,
+        }
+        self._verdict_color = "#51cf66"
+        self.scanChanged.emit()
+        self._log("SCANNER", f"Offline quick scan finished: {report.get('threats', 0)} threat(s).")
+
+    @Slot()
     def refreshProcesses(self):
         rows = []
         for proc in psutil_processes():

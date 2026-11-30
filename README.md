@@ -23,8 +23,10 @@ off while you are testing it.
 - Persistence guard: it keeps an eye on Run keys and the Startup folder.
 - File scanner: static PE check with section entropy, suspicious imports, and
   ransom-note strings.
-- Quarantine vault: it XOR-masks a file so it cannot run, and keeps a manifest
-  so you can restore it later.
+- Offline signatures: a local JSON database of hashes and patterns, scanned by
+  the Rust core with a "Quick offline scan" action. No network access.
+- Quarantine vault: it encrypts files with AES-GCM when the Rust core is
+  available, with an XOR fallback, and keeps a manifest for restore.
 - Air-gap control: one button disables your network adapters if you need to
   isolate the host, and another brings them back. Needs admin rights.
 

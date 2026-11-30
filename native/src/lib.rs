@@ -6,7 +6,10 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use serde_json::json;
-use std::collections::HashMap;
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
 
 fn shannon(data: &[u8]) -> f64 {
     if data.is_empty() {
@@ -327,6 +330,89 @@ fn evaluate_behavior(name: &str, cmdline: &str, exe_path: &str, parent_name: &st
     json!({ "score": std::cmp::min(score, 100), "reasons": reasons }).to_string()
 }
 
+/// Offline directory scan against a local signature set.
+/// Signatures JSON: {"hashes": ["sha256", ...], "patterns": ["ascii", ...]}
+#[pyfunction]
+fn scan_directory(path: &str, signatures_json: &str) -> String {
+    let signatures: serde_json::Value =
+        serde_json::from_str(signatures_json).unwrap_or_else(|_| json!({}));
+    let hashes: HashSet<String> = signatures
+        .get("hashes")
+        .and_then(|value| value.as_array())
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    let patterns: Vec<String> = signatures
+        .get("patterns")
+        .and_then(|value| value.as_array())
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+
+    let mut results: Vec<serde_json::Value> = Vec::new();
+    let mut scanned = 0usize;
+    let mut threats = 0usize;
+    let mut stack = vec![Path::new(path).to_path_buf()];
+
+    while let Some(dir) = stack.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            if entry_path.is_dir() {
+                stack.push(entry_path);
+                continue;
+            }
+            let data = match fs::read(&entry_path) {
+                Ok(data) => data,
+                Err(_) => continue,
+            };
+            scanned += 1;
+            if data.len() > 32 * 1024 * 1024 {
+                continue;
+            }
+            let mut digest = Sha256::new();
+            digest.update(&data);
+            let hash = format!("{:x}", digest.finalize());
+            let lower: Vec<u8> = data.iter().map(|b| b.to_ascii_lowercase()).collect();
+            let mut findings: Vec<String> = Vec::new();
+            let mut score = 0i32;
+
+            if hashes.contains(&hash) {
+                score += 90;
+                findings.push(format!("Known malicious SHA-256: {}", hash));
+            }
+            for pattern in &patterns {
+                if contains(&lower, pattern.to_ascii_lowercase().as_bytes()) {
+                    score += 40;
+                    findings.push(format!("Signature pattern matched: {}", pattern));
+                }
+            }
+            let entropy = shannon(&data);
+            if entropy > 7.4 {
+                score += 25;
+                findings.push(format!("High entropy: {:.2}/8.0", entropy));
+            }
+
+            if !findings.is_empty() {
+                threats += 1;
+                results.push(json!({
+                    "path": entry_path.to_string_lossy(),
+                    "sha256": hash,
+                    "entropy": (entropy * 100.0).round() / 100.0,
+                    "score": std::cmp::min(score, 100),
+                    "findings": findings
+                }));
+            }
+            if results.len() >= 200 {
+                break;
+            }
+        }
+    }
+    results.sort_by(|a, b| b["score"].as_i64().unwrap_or(0).cmp(&a["score"].as_i64().unwrap_or(0)));
+    json!({ "scanned": scanned, "threats": threats, "results": results }).to_string()
+}
+
 #[pymodule]
 fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(entropy, module)?)?;
@@ -336,5 +422,6 @@ fn tbd_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(seal, module)?)?;
     module.add_function(wrap_pyfunction!(open_bytes, module)?)?;
     module.add_function(wrap_pyfunction!(evaluate_behavior, module)?)?;
+    module.add_function(wrap_pyfunction!(scan_directory, module)?)?;
     Ok(())
 }

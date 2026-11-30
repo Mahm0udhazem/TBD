@@ -94,6 +94,7 @@ class BehavioralEngine:
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             exe_path = ""
 
+        used_native = False
         if tbd_core is not None:
             try:
                 parent_name = ""
@@ -106,39 +107,61 @@ class BehavioralEngine:
                 native = json.loads(
                     tbd_core.evaluate_behavior(name, cmdline, exe_path, parent_name)
                 )
-                return native["score"], native["reasons"]
+                risk_score, reasons = native["score"], list(native["reasons"])
+                used_native = True
             except Exception:
                 pass
 
-        # Rule 1: LOLBin abuse (pure-Python fallback)
-        for target_bin, suspicious_flags in self.RISKY_COMMAND_PATTERNS:
-            if target_bin in name:
-                matched_flags = [flag for flag in suspicious_flags if flag in cmdline]
-                if matched_flags:
-                    risk_score += len(matched_flags) * 35
-                    reasons.append(
-                        f"Suspicious LOLBin invocation ({name}) with flags: {', '.join(matched_flags)}"
-                    )
+        if not used_native:
+            # Rule 1: LOLBin abuse (pure-Python fallback)
+            for target_bin, suspicious_flags in self.RISKY_COMMAND_PATTERNS:
+                if target_bin in name:
+                    matched_flags = [flag for flag in suspicious_flags if flag in cmdline]
+                    if matched_flags:
+                        risk_score += len(matched_flags) * 35
+                        reasons.append(
+                            f"Suspicious LOLBin invocation ({name}) with flags: {', '.join(matched_flags)}"
+                        )
 
-        # Rule 2: Parent-Child anomaly (Macro/PDF Exploit)
+            # Rule 2: Parent-Child anomaly (Macro/PDF Exploit)
+            try:
+                parent = proc.parent()
+                if parent and parent.name().lower() in self.VULNERABLE_PARENTS:
+                    parent_name = parent.name().lower()
+                    if name in self.VULNERABLE_PARENTS[parent_name]:
+                        risk_score += 80
+                        reasons.append(
+                            f"Dangerous Parent-Child lineage: {parent_name} spawned shell {name}"
+                        )
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                pass
+
+            # Rule 3: Execution from a temp directory with hidden arguments
+            temp_hints = ("appdata\\local\\temp", "\\appdata\\roaming", "/tmp/", "/var/folders/")
+            if any(hint in exe_path for hint in temp_hints):
+                if any(x in cmdline for x in ["-w hidden", "-windowstyle hidden", "/min", "start /b"]):
+                    risk_score += 75
+                    reasons.append(f"Hidden process execution from a temporary directory: {name}")
+
+        # Rule 4: deeper lineage. An Office file that spawns a shell through a
+        # script host is still suspicious even when the direct parent is clean.
         try:
-            parent = proc.parent()
-            if parent and parent.name().lower() in self.VULNERABLE_PARENTS:
-                parent_name = parent.name().lower()
-                if name in self.VULNERABLE_PARENTS[parent_name]:
-                    risk_score += 80
-                    reasons.append(
-                        f"Dangerous Parent-Child lineage: {parent_name} spawned shell {name}"
-                    )
+            ancestor = proc.parent()
+            ancestor = ancestor.parent() if ancestor else None
+            depth = 0
+            while ancestor is not None and depth < 4:
+                ancestor_name = ancestor.name().lower()
+                if ancestor_name in self.VULNERABLE_PARENTS:
+                    if name in self.VULNERABLE_PARENTS[ancestor_name]:
+                        risk_score += 80
+                        reasons.append(
+                            f"Dangerous process chain: {ancestor_name} -> ... -> {name}"
+                        )
+                        break
+                ancestor = ancestor.parent()
+                depth += 1
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             pass
-
-        # Rule 3: Execution from a temp directory with hidden arguments
-        temp_hints = ("appdata\\local\\temp", "\\appdata\\roaming", "/tmp/", "/var/folders/")
-        if any(hint in exe_path for hint in temp_hints):
-            if any(x in cmdline for x in ["-w hidden", "-windowstyle hidden", "/min", "start /b"]):
-                risk_score += 75
-                reasons.append(f"Hidden process execution from a temporary directory: {name}")
 
         return min(risk_score, 100), reasons
 

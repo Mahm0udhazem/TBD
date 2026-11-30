@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "description": "Offline signatures shipped with TBD. Add your own SHA-256 hashes or ASCII patterns without any network connection.",
+  "hashes": [
+    "13db60afb914a2ee9b3649d1947d58046d1a9e9b8e4114d80b1d5c142b4ed7fa"
+  ],
+  "patterns": [
+    "your personal files are encrypted",
+    "all your files have been encrypted",
+    "decrypt your files",
+    "readme_decrypt",
+    "vssadmin delete shadows",
+    "bcdedit /set {default} recoveryenabled no",
+    "certutil -urlcache",
+    "powershell -enc",
+    "invoke-expression",
+    "wscript.shell"
+  ]
+}

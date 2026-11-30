@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New vector logo in `assets/logo_v2.svg` and `assets/logo_v2.png`.
 - Release publishing now requires an explicit `publish` input in CI, so builds
   can be produced without publishing them.
+- Offline signature engine with a local JSON database, a fast Rust directory
+  scanner, and a "Quick offline scan" button in the Scanner page.
+- Behavioral scoring now checks the process chain up to four ancestors, not
+  just the direct parent.
 
 ## [1.0.1] - 2026-11-30
 

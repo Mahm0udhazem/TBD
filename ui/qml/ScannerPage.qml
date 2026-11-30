@@ -42,6 +42,11 @@ Item {
                     onClicked: bridge.scan(pathField.text)
                     background: Rectangle { radius: 8; color: "#2b8a3e" }
                 }
+                Button {
+                    text: "Quick offline scan"
+                    onClicked: bridge.quickScan()
+                    background: Rectangle { radius: 8; color: Theme.accentDark }
+                }
             }
         }
 
