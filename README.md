@@ -1,53 +1,53 @@
 # TBD
 
-TBD is a small offline security tool for Windows, Linux, and macOS. It watches for ransomware
-behavior, suspicious command lines, odd outbound connections, and new startup
-entries. Everything runs on the machine itself. There is no account, no cloud,
-and no telemetry.
+**Offline active defense for Windows, Linux, and macOS: ransomware canary traps, behavioral detection, and one-button network isolation. No account, no cloud, no telemetry.**
 
-This is a research prototype, not a real antivirus. Don't rely on it to protect
-a machine you actually care about. Try it in a VM first, and keep `auto_kill`
-off while you are testing it.
+> TBD is a research prototype, not a replacement for a real antivirus.
+> Try it in a VM first, and keep `auto_kill` off while you are testing.
+
+![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
+![Latest release](https://img.shields.io/github/v/release/Mahm0udhazem/TBD)
 
 ## What it does
 
-- Ransomware canary traps: it drops decoy files in Desktop, Documents,
-  Downloads, and Pictures. If one gets touched, TBD checks the hash and the
-  entropy change, then tries to work out which process did it.
-- Entropy checks: encrypted and packed data has high Shannon entropy, so a jump
-  from around 4 to above 7 is a decent hint that something is encrypting files.
-- Behavioral sentinel: it looks for LOLBin patterns such as `powershell -enc`,
-  `vssadmin delete shadows`, or Office apps spawning a shell.
-- Network watchdog: it flags known reverse-shell ports and script hosts making
-  non-standard outbound connections.
-- Persistence guard: it keeps an eye on Run keys and the Startup folder.
-- File scanner: static PE check with section entropy, suspicious imports, and
-  ransom-note strings.
-- Offline signatures: a local JSON database of hashes and patterns plus local
-  YARA-style rules, evaluated by the Rust core with a "Quick offline scan"
-  action. No network access.
-- Per-process firewall: optionally block outbound traffic for any process that
-  opens a suspicious connection.
-- Live File Guard: real-time folder watching that scans files as they change
-  and quarantines threats automatically, entirely offline.
-- Quarantine vault: it encrypts files with AES-GCM when the Rust core is
-  available, with an XOR fallback, and keeps a manifest for restore.
-- Air-gap control: one button disables your network adapters if you need to
-  isolate the host, and another brings them back. Needs admin rights.
+- **Ransomware canary traps** - decoy files in Desktop, Documents, Downloads,
+  and Pictures, named to be encrypted first. If one is touched, TBD compares
+  the hash and checks the entropy change, then tries to identify the process
+  behind the write.
+- **Entropy analysis** - a jump in Shannon entropy from ~4 to above 7 is a
+  strong hint a process is encrypting files. A Rust core computes it fast,
+  with a pure-Python fallback.
+- **Behavioral sentinel** - spots LOLBin patterns such as `powershell -enc`,
+  `vssadmin delete shadows`, and Office apps spawning a shell, scoring the
+  process chain up to four ancestors.
+- **Network watchdog** - flags known reverse-shell ports and script hosts
+  making non-standard outbound connections, with an optional per-process
+  outbound firewall.
+- **Persistence guard** - watches Run keys and the Startup folder.
+- **File scanner** - static PE analysis: section entropy, suspicious imports,
+  and ransom-note strings, plus a local JSON signature database and YARA-style
+  rules for fully offline scans.
+- **Live File Guard** - real-time folder watching that scans files as they
+  change and quarantines flagged files automatically, entirely offline.
+- **Quarantine vault** - AES-GCM encryption when the Rust core is available
+  (XOR fallback), with a manifest so files can be restored.
+- **Air-gap control** - one button disables the network adapters to isolate
+  the host, another brings them back. Needs admin rights.
 
-## Get it
+## Install
 
 Grab a build from the
-[latest release](https://github.com/Mahm0udhazem/TBD/releases/latest):
+[latest release](https://github.com/Mahm0udhazem/TBD/releases):
 
-- Windows: `TBD_Setup.exe` (installer) or `TBD.exe` (portable)
-- Linux: `TBD-x86_64.AppImage`
-- macOS: `TBD.dmg`
+- **Windows**: `TBD_Setup.exe` (installer) or `TBD.exe` (portable)
+- **Linux**: `TBD-x86_64.AppImage`
+- **macOS**: `TBD.dmg`
 
-The app asks for elevated privileges when it starts through the normal OS
-prompt, because the network isolation and process controls need them.
+The app asks for elevated privileges through the normal OS prompt, because
+network isolation and process controls need them.
 
-To run from source:
+## Run from source
 
 ```bash
 git clone https://github.com/Mahm0udhazem/TBD.git
@@ -60,10 +60,10 @@ Run it as Administrator if you want the network isolation buttons to work.
 
 ## How the canary trick works
 
-Ransomware usually walks folders in order and encrypts whatever it finds. The
-decoy is named so it shows up first. When it gets hit, TBD compares the bytes
-to the original and measures the entropy change. It then attributes the write
-to the busiest process and stops it, but only if `auto_kill` is on.
+Ransomware walks folders in order and encrypts whatever it finds. The decoy
+is named so it shows up first. When it gets hit, TBD compares the bytes to
+the original and measures the entropy change, tries to attribute the write to
+the busiest process, and stops it, but only if `auto_kill` is on.
 
 ## Repository layout
 
@@ -75,28 +75,17 @@ TBD/
 │   ├── heuristic_scanner.py
 │   ├── network_sentinel.py
 │   ├── persistence_guard.py
+│   ├── live_watch.py
+│   ├── signature_engine.py
 │   ├── quarantine.py
-│   ├── system_controller.py
-│   ├── settings_manager.py
-│   └── i18n.py
+│   └── ...
 ├── ui/
 │   ├── app.py             # PySide6 backend exposed to QML
-│   └── qml/               # responsive QML interface
-├── installer/
-│   └── tbd_installer.iss   # native Windows setup wizard
-├── assets/
-│   ├── icon.ico
-│   ├── logo.svg
-│   ├── logo.png
-│   ├── signatures.json
-│   └── rules.yar
-├── native/                # optional Rust core (entropy and PE analysis)
-├── TBD.py                 # application entry point
-├── requirements.txt
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── LICENSE
-└── README.md
+│   └── qml/               # responsive QML interface, English + Arabic (RTL)
+├── installer/             # native Windows setup wizard (Inno Setup)
+├── assets/                # icons, signatures.json, rules.yar
+├── native/                # optional Rust core (entropy, PE analysis, AES-GCM)
+└── TBD.py                 # entry point
 ```
 
 ## Build your own exe
@@ -106,7 +95,11 @@ python -m pip install pyinstaller
 python -m PyInstaller --noconsole --onefile --collect-all PySide6 --add-data "assets;assets" --add-data "ui/qml;ui/qml" --name "TBD_Sentinel" TBD.py
 ```
 
-## License and contributions
+## Contributing
 
-GPL-3.0. See [LICENSE](LICENSE). Issues and pull requests are welcome; have a
-look at [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Issues and pull requests are welcome. Have a look at
+[CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## License
+
+[GPL-3.0](LICENSE)
