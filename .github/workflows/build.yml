@@ -179,48 +179,62 @@ jobs:
           body: |
             TBD ${{ inputs.release_tag }}
 
-            Server release. TBD now runs headless, controls the host firewall,
-            and defends the login path as well as the file path.
+            Server release. TBD runs headless, controls the host firewall, and
+            defends the login path as well as the file path.
 
-            Added:
-            - Headless mode: status, run, scan, firewall, ban, quarantine,
-              canary, feed, vpn, panel and doctor, with no Qt import, plus a
-              systemd unit in packaging/.
+            Fixed after a review pass of 2.1.0:
+
+            - The scanner no longer reads an unbounded file into memory. Files
+              above 64 MB are sampled, the result says so, and a hash of the
+              sample is never presented as the hash of the whole file. Symbolic
+              links and non-regular files are refused.
+            - Quarantine restore verifies the recovered bytes against the
+              SHA-256 recorded when the file was taken, and refuses to write a
+              damaged copy. The file is staged and swapped into place, the index
+              is written atomically, and a corrupt index is kept instead of
+              being replaced with an empty one.
+            - System commands give up after 15 seconds instead of hanging a
+              shield.
+            - The firewall command history is capped, so a service running for
+              weeks does not accumulate every command it ever issued.
+            - The phone panel answers with an error page when host state cannot
+              be read, instead of dropping the connection.
+
+            Tests: 68 pytest tests, green on Python 3.10 and 3.12 in CI.
+
+            In 2.1.0, carried into this release:
+
+            - Headless mode (status, run, scan, firewall, ban, quarantine,
+              canary, feed, vpn, panel, doctor) with no Qt import, plus a
+              systemd unit.
             - Firewall control with three backends: PowerShell NetSecurity on
               Windows, iptables chains TBD-IN/TBD-OUT on Linux, and a tbd pf
-              anchor on macOS. TBD lists, adds and deletes only its own rules
-              and can print the exact command before running it.
-            - Brute-force guard: reads the authentication log (journalctl,
-              auth.log, secure, the macOS system log, and Security event 4625
-              on Windows), bans an address after repeated failures, expires the
-              ban, and never bans loopback or private ranges.
-            - tbd doctor: one command that says whether this host can actually
-              be protected, and exits 1 when it cannot.
-            - Optional Telegram alerts, WireGuard tunnel control, a blocklist
-              cache that keeps matching offline, and a read-only panel for a
-              phone on the same network.
-            - Rebuilt interface: working dark and light themes, a Network page
-              for firewall and bans, a process table with per-program blocking,
-              confirmations before anything destructive, and a layout that
-              reflows down to a 420 px window. Arabic and English.
+              anchor on macOS. TBD manages only its own rules and can print the
+              exact command before running it.
+            - Brute-force guard over journalctl, auth.log, secure, the macOS
+              system log and Windows Security event 4625.
+            - tbd doctor, which says whether this host can actually be
+              protected and exits 1 when it cannot.
+            - Optional Telegram alerts, WireGuard tunnel control, an offline
+              blocklist cache, and a read-only panel for a phone on the same
+              network.
+            - Rebuilt interface: dark and light themes, a Network page, a
+              process table with per-program blocking, Arabic and English, and
+              a layout that reflows to a 420 px window.
 
-            Fixed:
-            - The theme setting was saved and ignored; it now applies.
-            - pefile is imported lazily, so a minimal install no longer fails
-              at import.
-            - The ransomware shield and the process table no longer read every
-              process's IO counters and command line on a tight timer.
-            - The live file guard reads a changed file once and only scans
-              types that can execute.
+            Limits worth knowing:
 
-            Limits worth knowing before you install:
             - Windows and macOS firewall backends are covered by tests on their
-              generated commands only; they are not exercised in CI.
-            - The phone panel serves a private network only and is read-only.
-            - This is a defensive tool for your own machines, not an antivirus
-              replacement. Try it in a VM first and keep auto_kill off.
+              generated commands only; they are not executed in CI.
+            - The Windows brute-force reader needs an elevated shell.
+            - IPv6 addresses are recognised and reported but not banned yet:
+              the firewall backends build IPv4 rules.
+            - The phone panel is read-only and answers private addresses only.
+            - This is a defensive tool for machines you own, not an antivirus
+              replacement. Try it in a VM first.
 
             Assets:
+
             - Windows: TBD_Setup.exe and a portable folder
             - Linux: TBD-x86_64.AppImage
             - macOS: TBD.dmg
