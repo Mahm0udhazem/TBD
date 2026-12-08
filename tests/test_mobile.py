@@ -304,6 +304,13 @@ def test_the_manifest_names_icons_and_standalone_display(app):
     assert "192x192" in sizes and "512x512" in sizes
 
 
+def test_the_script_keeps_the_last_state_for_offline_opens(app):
+    body = request(app, "GET", "/app.js")["body"].decode("utf-8")
+    assert "tbd.lastState" in body
+    assert "Offline" in body
+    assert "serviceWorker" in body
+
+
 def test_the_service_worker_is_served_as_javascript(app):
     result = request(app, "GET", "/sw.js")
     assert result["status"] == 200

@@ -20,6 +20,10 @@ doing the protecting, and that is what this is.
   TBD already sends; see [Alerts](#alerts).
 - **One tap to block an address**, and one tap to lift a ban. Nothing else
   changes from the phone.
+- **It opens without a network.** The last answer from the host is kept on the
+  phone and shown with an `Offline` badge and the time it was from, so a dead
+  signal shows the last known state instead of a blank screen. Actions are
+  disabled until the host answers again.
 
 ## On your own network
 

@@ -990,6 +990,36 @@ APP_JS = """(function () {
     appBox.classList.remove('off');
   }
 
+  function saveState(payload) {
+    try {
+      window.localStorage.setItem('tbd.lastState',
+        JSON.stringify({at: Date.now(), payload: payload}));
+    } catch (error) { /* private mode: nothing to cache, nothing to break */ }
+  }
+
+  function cachedState() {
+    try {
+      var raw = window.localStorage.getItem('tbd.lastState');
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.payload && parsed.payload.state) { return parsed; }
+    } catch (error) { /* a corrupt cache is the same as no cache */ }
+    return null;
+  }
+
+  function showOffline(at) {
+    var badge = document.getElementById('status');
+    badge.className = 'badge paused';
+    text(badge, 'Offline');
+    document.getElementById('blockbtn').disabled = true;
+    text(document.getElementById('actionhint'),
+         'Blocking needs the host. This screen is the last update it sent.');
+    if (at) {
+      var when = new Date(at);
+      document.getElementById('foot').textContent =
+        'Offline. Showing the last update from ' + when.toLocaleTimeString() + '.';
+    }
+  }
+
   function load() {
     window.fetch('/api/state', {headers: {'Accept': 'application/json'}, cache: 'no-store'})
       .then(function (response) {
@@ -1001,11 +1031,17 @@ APP_JS = """(function () {
         if (!payload) { return; }
         showApp();
         render(payload);
+        saveState(payload);
       })
       .catch(function () {
-        var badge = document.getElementById('status');
-        badge.className = 'badge paused';
-        text(badge, 'Offline');
+        var cached = cachedState();
+        if (cached) {
+          showApp();
+          render(cached.payload);
+          showOffline(cached.at);
+          return;
+        }
+        showOffline(0);
       });
   }
 
