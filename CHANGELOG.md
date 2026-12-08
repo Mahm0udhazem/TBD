@@ -4,6 +4,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Phase 0 of the capability plan: the ways the tool could mislead or hurt its host.
+
+### Fixed
+- `tbd feed sync` reports a failing source as a failure. It used to print
+  "Cached 5 entries from 1 source(s)" and exit 0 while URLhaus, MalwareBazaar and
+  ThreatFox answered HTTP 410 for want of an abuse.ch Auth-Key. The Auth-Key is
+  now sent when `TBD_ABUSE_KEY` or `feeds.auth_key` is set, a 410 is named in the
+  message, and a sync that would shrink the cache by half is refused so a broken
+  source cannot empty the blocklist.
+- The live file guard no longer sweeps every file once a second. It uses the
+  native watcher, then `watchdog` (inotify, ReadDirectoryChangesW, FSEvents) when
+  installed, and only then a polling fallback, now every 30 seconds instead of
+  every second, with a bounded event queue and a capped tracking table. The old
+  sweep measured about 16% of one core on 20,000 files.
+- `tbd scan` walks the tree lazily with `os.scandir` instead of building the
+  whole file list first, honours `--limit` while walking, and takes `--exclude`.
+- `signature_engine.check_file` caps its read at 32 MB, streams the hash of
+  larger files, and says when pattern matching only saw the first slice.
+- Quarantine calls the fixed-XOR fallback what it is: `protection:
+  obfuscated-xor`, not encryption. Only the native AES-GCM path is encryption.
+  The vault key file is written 0600.
+- The scanner counts bytes with `Counter` and samples entropy above 2 MB, and
+  matches all signature strings in one pass. Measured here: 13 MB/s before,
+  53 MB/s after, on the pure-Python path.
+- `tbd bench` reports RSS, idle CPU, scan throughput and per-file inspection
+  time, with `--gate` for CI. The build now runs it on every change and fails
+  when RSS goes over 64 MB, idle CPU over 1%, or scan under 30 MB/s.
+
 ## [2.1.0] - 2026-12-08
 
 Server release. TBD now runs headless, controls the host firewall, and defends

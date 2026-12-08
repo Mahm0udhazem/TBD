@@ -37,10 +37,14 @@ def load_signatures(path=None) -> dict:
         return {"hashes": [], "patterns": [], "rules": ""}
 
 
-def check_bytes(data: bytes, signatures: dict = None) -> dict:
-    """Match one buffer against hashes, patterns and local rules."""
+def check_bytes(data: bytes, signatures: dict = None, digest: str = None) -> dict:
+    """Match one buffer against hashes, patterns and local rules.
+
+    `digest` lets a caller that streamed a large file supply the hash of the
+    whole file, so a sampled read still matches hash signatures correctly.
+    """
     signatures = signatures or load_signatures()
-    digest = hashlib.sha256(data).hexdigest()
+    digest = digest or hashlib.sha256(data).hexdigest()
     findings = []
     score = 0
 
@@ -68,12 +72,36 @@ def check_bytes(data: bytes, signatures: dict = None) -> dict:
 
 
 def check_file(path, signatures: dict = None) -> dict:
-    """Check one file. Reads the bytes once and hands them to check_bytes."""
+    """Check one file without reading all of it into memory.
+
+    Anything larger than the cap is hashed by streaming the whole file, but
+    pattern and rule matching only see the first slice. The result says so,
+    because a pattern that lives at the end of a 2 GB file was not looked for.
+    """
+    target = Path(path)
     try:
-        data = Path(path).read_bytes()
+        info = target.stat()
+        with open(target, "rb") as handle:
+            data = handle.read(MAX_SCAN_BYTES)
+            sampled = info.st_size > len(data)
+            digest = None
+            if sampled:
+                stream = hashlib.sha256()
+                stream.update(data)
+                while True:
+                    chunk = handle.read(4 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    stream.update(chunk)
+                digest = stream.hexdigest()
     except Exception as exc:
         return {"sha256": "", "findings": [f"Unreadable: {exc}"], "score": 0}
-    return check_bytes(data, signatures)
+    result = check_bytes(data, signatures, digest=digest)
+    if sampled:
+        result["sampled"] = True
+        result["scanned_bytes"] = len(data)
+        result["filesize_bytes"] = info.st_size
+    return result
 
 
 def scan_path(path, signatures: dict = None) -> dict:

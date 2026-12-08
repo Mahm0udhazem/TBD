@@ -8,12 +8,19 @@ blocklist too.
 Sources that work without an account: Abuse.ch Feodo Tracker and URLhaus.
 The parser is deliberately strict - one entry per line, comments dropped,
 size capped - because a feed is untrusted input.
+
+A source that fails is reported as a failure. Since October 2026 abuse.ch file
+exports answer 410 Gone without an Auth-Key, so a sync that quietly counted
+"cached 5 entries from 1 source" while three sources were refusing service was
+telling the user the blocklist was working when it was not. Set the key with
+TBD_ABUSE_KEY or feeds.auth_key in settings; without it the sync says so.
 """
 
 import ipaddress
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -78,6 +85,7 @@ class Feeds:
                 meta["last_sync"] = data.get("last_sync", "")
                 meta["count"] = len(entries)
                 meta["sources"] = list(data.get("sources", []))
+                meta["failures"] = list(data.get("failures", []))
         except Exception:
             pass
         self._entries = entries
@@ -112,49 +120,91 @@ class Feeds:
             "last_sync": data["last_sync"],
             "count": data["count"],
             "sources": data["sources"],
+            "failures": self._meta.get("failures", []),
+            "auth_key_configured": bool(self._auth_key()),
             "path": str(self.cache_file),
         }
+
+    @staticmethod
+    def _auth_key() -> str:
+        import os
+
+        key = ""
+        try:
+            key = str((SettingsManager().settings.get("feeds") or {}).get("auth_key") or "")
+        except Exception:
+            key = ""
+        return (key or os.environ.get("TBD_ABUSE_KEY", "")).strip()
 
     # -- download -----------------------------------------------------------
     def sync(self, sources: list = None, timeout: int = 25) -> tuple:
         sources = [url for url in (sources or DEFAULT_SOURCES) if str(url).startswith("http")]
         if not sources:
             return False, "No source URL given.", 0
+        key = self._auth_key()
         collected = set()
         used = []
-        errors = []
+        failures = []
         for url in sources[:6]:
-            ok, payload = self._fetch(url, timeout)
+            ok, payload = self._fetch(url, timeout, key)
             if not ok:
-                errors.append(f"{url}: {payload}")
+                failures.append({"url": url, "error": payload})
                 continue
             entries = parse_feed(payload)
+            if not entries:
+                failures.append({"url": url,
+                                 "error": "answered but held no usable entries"})
+                continue
             collected |= entries
             used.append(url)
+
+        failed_text = "; ".join(f"{item['url']}: {item['error']}" for item in failures)
         if not used:
-            return False, "; ".join(errors) or "Nothing was downloaded.", 0
-        ok, message = self._write(collected, used)
+            return False, "No source gave usable entries. " + failed_text, 0
+
+        previous = self.load().get("count", 0)
+        if previous and len(collected) < previous / 2:
+            return False, (
+                f"Refusing to replace a cache of {previous} entries with "
+                f"{len(collected)}: that looks like the sources broke, not like "
+                f"the list shrank. Keeping the old cache. " + failed_text), 0
+
+        ok, message = self._write(collected, used, failures)
+        if failures:
+            return False, message + " Failed source(s): " + failed_text, len(collected)
         return ok, message, len(collected)
 
-    def _fetch(self, url: str, timeout: int) -> tuple:
-        request = urllib.request.Request(url, headers={
+    def _fetch(self, url: str, timeout: int, auth_key: str = "") -> tuple:
+        headers = {
             "User-Agent": "TBD/2.1 (+https://github.com/Mahm0udhazem/TBD)",
             "Accept": "text/plain",
-        })
+        }
+        if auth_key:
+            headers["Auth-Key"] = auth_key
+        request = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(MAX_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            hint = ""
+            if exc.code == 410:
+                hint = (" (HTTP 410 Gone: abuse.ch file exports need an Auth-Key; "
+                        "set TBD_ABUSE_KEY or feeds.auth_key)")
+            elif exc.code in (401, 403):
+                hint = " (the source rejected the Auth-Key)"
+            return False, f"HTTP {exc.code}{hint}"
         except Exception as exc:
             return False, str(exc)
         if len(raw) > MAX_BYTES:
             return False, "The list is larger than the size cap."
         return True, raw.decode("utf-8", "replace")
 
-    def _write(self, entries: set, sources: list) -> tuple:
+    def _write(self, entries: set, sources: list, failures: list = None) -> tuple:
         payload = {
             "version": 1,
             "last_sync": time.strftime("%Y-%m-%d %H:%M:%S"),
             "sources": sources,
+            "failures": list(failures or []),
             "entries": sorted(entries),
         }
         try:
@@ -167,5 +217,5 @@ class Feeds:
             return False, "Could not write the cache: " + str(exc)
         self._entries = entries
         self._meta = {"last_sync": payload["last_sync"], "count": len(entries),
-                      "sources": sources}
+                      "sources": sources, "failures": payload["failures"]}
         return True, f"Cached {len(entries)} entries from {len(sources)} source(s)."

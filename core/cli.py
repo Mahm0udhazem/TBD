@@ -11,6 +11,7 @@
     tbd feed sync|status
     tbd vpn list|up|down
     tbd doctor                      check this host before trusting it
+    tbd bench                       measure idle cost and scan speed
     tbd service print               a systemd unit for `tbd run`
 
 Nothing here imports Qt, which is why it starts in a fraction of a second and
@@ -19,6 +20,7 @@ fits on a 512 MB VPS.
 
 import argparse
 import json
+import os
 import signal
 import sys
 import time
@@ -184,6 +186,38 @@ def cmd_run(args) -> int:
     return 0
 
 
+def _iter_files(root):
+    """Walk a tree lazily. Building the whole list first is what made
+    `tbd scan /` on a server hold every path in memory before scanning one."""
+    stack = [str(root)]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            yield Path(entry.path)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+
+def _excluded(path, patterns) -> bool:
+    if not patterns:
+        return False
+    import fnmatch
+
+    text = str(path)
+    for pattern in patterns:
+        if fnmatch.fnmatch(text, pattern) or fnmatch.fnmatch(path.name, pattern):
+            return True
+    return False
+
+
 def cmd_scan(args) -> int:
     from core.heuristic_scanner import HeuristicScanner
     from core.signature_engine import check_file, load_signatures
@@ -191,46 +225,61 @@ def cmd_scan(args) -> int:
     settings = SettingsManager().settings
     sensitivity = settings.get("sensitivity", "Normal")
     signatures = load_signatures() if settings.get("use_signatures") else None
-    targets = []
-    for item in args.paths:
-        path = Path(item).expanduser()
-        if path.is_dir():
-            targets.extend(sorted(p for p in path.rglob("*") if p.is_file()))
-        elif path.is_file():
-            targets.append(path)
-        else:
-            print(f"Not found: {item}", file=sys.stderr)
+    excludes = list(getattr(args, "exclude", None) or [])
+
+    def candidates():
+        for item in args.paths:
+            path = Path(item).expanduser()
+            if path.is_dir():
+                for found in _iter_files(path):
+                    if not _excluded(found, excludes):
+                        yield found
+            elif path.is_file():
+                if not _excluded(path, excludes):
+                    yield path
+            else:
+                print(f"Not found: {item}", file=sys.stderr)
 
     results = []
-    worst = 0
-    for path in targets[: args.limit]:
+    scanned = 0
+    skipped = 0
+    for path in candidates():
+        if scanned >= args.limit:
+            skipped += 1
+            continue
         report = HeuristicScanner.scan_file(str(path), sensitivity)
         if "error" in report:
             continue
+        scanned += 1
         signature = check_file(path, signatures) if signatures else {"findings": [], "score": 0}
         findings = list(report.get("findings", [])) + list(signature["findings"])
         score = max(report.get("risk_score", 0), signature["score"])
-        worst = max(worst, score)
         if findings or report.get("verdict") != "CLEAN":
-            results.append({
+            entry = {
                 "path": str(path),
                 "verdict": report.get("verdict", "CLEAN"),
                 "score": score,
                 "entropy": report.get("overall_entropy", 0),
-                "sha256": report.get("sha256", ""),
+                "sha256": report.get("sha256", "") or signature.get("sha256", ""),
                 "findings": findings,
-            })
+            }
+            if report.get("sampled") or signature.get("sampled"):
+                entry["sampled"] = True
+            results.append(entry)
 
+    payload = {"scanned": scanned, "flagged": results}
+    if skipped:
+        payload["not_scanned_due_to_limit"] = skipped
     if args.json:
-        print(json.dumps({"scanned": len(targets), "flagged": results}, indent=2))
+        print(json.dumps(payload, indent=2))
     else:
-        print(f"Scanned {len(targets)} file(s), {len(results)} flagged.")
+        print(f"Scanned {scanned} file(s), {len(results)} flagged.")
+        if skipped:
+            print(f"Stopped at --limit {args.limit}; {skipped} more file(s) were not scanned.")
         for item in results:
-            print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}")
-            for finding in item["findings"]:
-                print(f"        - {finding}")
-    malicious = any(item["verdict"] == "MALICIOUS" for item in results)
-    return 1 if malicious else 0
+            mark = " (sampled)" if item.get("sampled") else ""
+            print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}{mark}")
+    return 1 if any(item["verdict"] == "MALICIOUS" for item in results) else 0
 
 
 def cmd_firewall(args) -> int:
@@ -557,6 +606,32 @@ def cmd_doctor(args) -> int:
     return 1 if failures else 0
 
 
+def cmd_bench(args) -> int:
+    from core import bench
+
+    metrics = bench.run(seconds=getattr(args, "seconds", 5),
+                        megabytes=getattr(args, "megabytes", 8))
+    limits = bench.THRESHOLDS
+    lines = [
+        f"TBD {__version__} bench on {metrics['cpu_count']} core(s)",
+        f"  RSS        {metrics['rss_mb']:8.1f} MB   (limit {limits['rss_mb']:.0f})",
+        f"  idle CPU   {metrics['idle_cpu_pct']:8.2f} %    (limit {limits['idle_cpu_pct']})",
+        f"  scan       {metrics['scan_mb_s']:8.1f} MB/s (floor {limits['scan_mb_s']:.0f})",
+        f"  one file   {metrics['inspect_ms']:8.1f} ms",
+    ]
+    if metrics["failures"]:
+        lines.append("")
+        lines.append("FAIL")
+        lines.extend("  " + item for item in metrics["failures"])
+    elif getattr(args, "gate", False):
+        lines.append("")
+        lines.append("PASS: every threshold held.")
+    _emit(metrics, getattr(args, "json", False), lines)
+    if getattr(args, "gate", False) and not metrics["ok"]:
+        return 1
+    return 0
+
+
 # -------------------------------------------------------------------- entry ---
 
 def build_parser() -> argparse.ArgumentParser:
@@ -588,6 +663,9 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("paths", nargs="+")
     scan.add_argument("--json", action="store_true")
     scan.add_argument("--limit", type=int, default=500)
+    scan.add_argument("--exclude", action="append", default=[],
+                      metavar="GLOB",
+                      help="skip paths matching this glob (repeatable)")
     scan.set_defaults(func=cmd_scan)
 
     firewall = sub.add_parser("firewall", help="firewall rules owned by TBD")
@@ -640,6 +718,16 @@ def build_parser() -> argparse.ArgumentParser:
     panel.add_argument("action", nargs="?", default="status",
                        choices=["status", "start", "token"])
     panel.set_defaults(func=cmd_panel)
+
+    bench = sub.add_parser("bench", help="measure idle cost and scan speed")
+    bench.add_argument("--seconds", type=float, default=5.0,
+                       help="how long to watch idle CPU (default 5)")
+    bench.add_argument("--megabytes", type=int, default=8,
+                       help="size of the scan sample (default 8)")
+    bench.add_argument("--gate", action="store_true",
+                       help="exit 1 when a threshold is missed")
+    bench.add_argument("--json", action="store_true")
+    bench.set_defaults(func=cmd_bench)
 
     doctor = sub.add_parser("doctor", help="check this host before trusting it")
     doctor.add_argument("--json", action="store_true")

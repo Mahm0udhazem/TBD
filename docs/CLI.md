@@ -39,6 +39,33 @@ check fails, which is what makes it usable from a provisioning script:
 python TBD.py doctor --json | jq -e .ok
 ```
 
+## bench
+
+```
+python TBD.py bench [--gate] [--seconds N] [--megabytes N]
+```
+
+Prints resident memory, CPU used while idle, scan throughput in MB/s, and how
+long one file takes through the inspection path. `--gate` exits 1 when a
+threshold is missed. The CI job runs the same command, so a change that doubles
+idle cost fails the build rather than being noticed a year later.
+
+Thresholds: RSS under 64 MB, idle CPU under 1%, scan over 30 MB/s, one file
+under 1000 ms.
+
+## feed
+
+```
+python TBD.py feed status [--json]
+python TBD.py feed sync
+```
+
+A source that fails is reported as a failure and the exit code is 1. abuse.ch
+file exports answer HTTP 410 without an Auth-Key; set `TBD_ABUSE_KEY` or
+`feeds.auth_key` in settings and the header is sent for you. A sync that would
+replace the cache with less than half its current size is refused, so a broken
+source cannot quietly empty the blocklist.
+
 ## run
 
 ```

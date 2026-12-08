@@ -8,8 +8,10 @@ pefile is imported lazily. Without it, non-PE heuristics still run, which is
 what keeps the tool usable on a minimal server install.
 """
 
+import collections
 import hashlib
 import math
+import re
 import stat
 from pathlib import Path
 
@@ -68,6 +70,15 @@ THRESHOLDS = {
 class HeuristicScanner:
     """Entropy, PE structure, import table and string heuristics."""
 
+    _NEEDLES = re.compile(
+        b"|".join(re.escape(needle) for needle in (RANSOM_STRINGS + SCRIPT_FLAGS))
+    )
+
+    # Counting 8 million bytes one at a time in Python costs about 250 ms,
+    # which put the whole scan under the throughput target on its own. Above
+    # this size four slices spread across the file are counted instead.
+    ENTROPY_SAMPLE_BYTES = 2 * 1024 * 1024
+
     @staticmethod
     def calculate_entropy(data: bytes) -> float:
         if not data:
@@ -77,9 +88,16 @@ class HeuristicScanner:
                 return float(tbd_core.entropy(data))
             except Exception:
                 pass
-        counts = {}
-        for byte in data:
-            counts[byte] = counts.get(byte, 0) + 1
+        limit = HeuristicScanner.ENTROPY_SAMPLE_BYTES
+        if len(data) > limit:
+            piece = limit // 4
+            step = max(1, len(data) // 4)
+            data = b"".join(data[offset:offset + piece]
+                             for offset in range(0, len(data), step))[:limit]
+        # Counter counts in C. The byte-at-a-time loop that used to be here
+        # cost more than every other check combined on a large file, and this
+        # function runs on every scan and every live-guard hit.
+        counts = collections.Counter(data)
         total = len(data)
         entropy = 0.0
         for count in counts.values():
@@ -159,14 +177,20 @@ class HeuristicScanner:
             risk, findings, sections, matched_apis = cls._inspect_pe(data)
 
         lower = data.lower()
+        # One pass over the buffer for every needle at once. Fifty separate
+        # `in` checks read the whole file fifty times, which dominated the scan
+        # on anything larger than a megabyte.
+        hits = set()
+        for match in cls._NEEDLES.finditer(lower):
+            hits.add(match.group(0))
         for phrase in RANSOM_STRINGS:
-            if phrase in lower:
+            if phrase in hits:
                 risk += 50
                 findings.append(
                     "Ransom note phrase: " + phrase.decode("latin-1")
                 )
         for flag in SCRIPT_FLAGS:
-            if flag in lower:
+            if flag in hits:
                 risk += 25
                 findings.append(
                     "Script invocation pattern: " + flag.decode("latin-1")

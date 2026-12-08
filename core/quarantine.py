@@ -34,6 +34,10 @@ class QuarantineManager:
         cls._ensure_vault()
         if not cls.KEY_FILE.exists():
             cls.KEY_FILE.write_bytes(tbd_core.generate_key())
+            try:
+                os.chmod(cls.KEY_FILE, 0o600)
+            except OSError:
+                pass
         return cls.KEY_FILE.read_bytes()
 
     @classmethod
@@ -90,14 +94,18 @@ class QuarantineManager:
 
             # Prefer authenticated encryption from the native core. The XOR
             # mask is kept as a fallback for installations without Rust.
-            encryption = "xor"
+            # The field is called `protection`, not `encryption`, because the
+            # fallback is a fixed XOR mask: it stops a file from executing, and
+            # anyone with the vault can reverse it. Only the native path is
+            # encryption, and the UI and docs say so.
+            protection = "obfuscated-xor"
             stored_bytes = bytes([b ^ cls.XOR_KEY for b in raw_bytes])
             if tbd_core is not None:
                 try:
                     stored_bytes = tbd_core.seal(cls._get_key(), raw_bytes)
-                    encryption = "aes-gcm"
+                    protection = "aes-gcm"
                 except Exception:
-                    encryption = "xor"
+                    protection = "obfuscated-xor"
 
             cls._ensure_vault()
             quarantine_filename = f"{file_hash[:16]}.tbdq"
@@ -115,7 +123,7 @@ class QuarantineManager:
                 "detection_source": detection_source,
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "file_size": file_size,
-                "encryption": encryption,
+                "protection": protection,
                 "vault_file": str(vault_target.resolve())
             }
             try:
@@ -158,10 +166,12 @@ class QuarantineManager:
 
         try:
             payload = vault_path.read_bytes()
-            if item.get("encryption") == "aes-gcm" and tbd_core is not None:
+            protection = item.get("protection") or item.get("encryption") or ""
+            if protection == "aes-gcm" and tbd_core is not None:
                 original_bytes = tbd_core.open_bytes(cls._get_key(), payload)
             else:
-                # XOR is symmetric, so legacy entries still restore cleanly.
+                # The XOR mask is symmetric, so entries written by the fallback
+                # (and legacy entries) still restore cleanly.
                 original_bytes = bytes([b ^ cls.XOR_KEY for b in payload])
             
             restored_hash = hashlib.sha256(original_bytes).hexdigest()
