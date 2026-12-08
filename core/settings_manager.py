@@ -65,9 +65,19 @@ DEFAULT_SETTINGS = {
         "last_sync": "",
         "count": 0,
     },
+    # The installable app for a phone. Off by default, and remote access is a
+    # second switch of its own: pairing a phone does not expose the host to the
+    # internet, and exposing it needs a tunnel, https and that second switch.
+    "mobile": {
+        "enabled": False,
+        "port": 8788,
+        "remote_enabled": False,
+        "tls_cert": "",
+        "tls_key": "",
+    },
 }
 
-NESTED = ("canary_locations", "brute_force", "telegram", "panel", "feeds")
+NESTED = ("canary_locations", "brute_force", "telegram", "panel", "feeds", "mobile")
 LEGACY_THEMES = {"Dark": "dark", "Light": "light", "System": "system"}
 
 

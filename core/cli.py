@@ -25,6 +25,7 @@ import os
 import signal
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 from core.engines import EngineHost
@@ -128,8 +129,14 @@ def cmd_run(args) -> int:
             print(f"Could not open the log file: {exc}", file=sys.stderr)
             return 2
 
+    # The phone shows the same lines the console does, so it cannot disagree
+    # with the log about what happened.
+    recent = deque(maxlen=15)
+
     def write(category: str, message: str):
-        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [{category}] {message}"
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        line = f"[{stamp}] [{category}] {message}"
+        recent.appendleft(f"{stamp} {category} {message}")
         print(line, flush=True)
         if log_handle:
             log_handle.write(line + "\n")
@@ -168,6 +175,19 @@ def cmd_run(args) -> int:
         write("FIREWALL", "No firewall backend on this host, so bans and "
                           "per-program blocking are off. Run tbd doctor.")
 
+    mobile_app = None
+    if settings.get("mobile", {}).get("enabled"):
+        mobile_app = _mobile_app(settings, host=host, guard=guard,
+                                 events=lambda: list(recent))
+        ok, message, url = mobile_app.start()
+        if ok:
+            write("MOBILE", f"Phone app listening at {url}")
+            write("MOBILE", "Pair a phone with `tbd mobile pair`." if not mobile_app.remote_enabled
+                  else "Remote access is on: tunnel requests over https with a paired phone are served.")
+        else:
+            write("MOBILE", "Phone app did not start: " + message)
+            mobile_app = None
+
     stopping = {"now": False}
 
     def handle(signum, _frame):
@@ -184,6 +204,8 @@ def cmd_run(args) -> int:
         while not stopping["now"]:
             time.sleep(1.0)
     finally:
+        if mobile_app is not None:
+            mobile_app.stop()
         host.stop()
         guard.stop()
         alerter.stop()
@@ -495,6 +517,125 @@ def cmd_panel(args) -> int:
         return 0 if ok else 1
     print(f"panel port: {panel_settings.get('port', 8787)}")
     print(f"token set : {'yes' if panel_settings.get('token') else 'no'}")
+    return 0
+
+
+def _mobile_app(settings: dict, host=None, guard=None, events=None):
+    """Build the phone app around whatever is already watching this host.
+
+    When `tbd run` owns the shields they are passed in, so the phone shows the
+    same numbers the console prints. On its own the app still reads live host
+    state, and says plainly that the shields are not running.
+    """
+    from core.mobile import Actions, MobileApp
+
+    mobile_settings = settings.get("mobile") or {}
+    live_host = host if host is not None else EngineHost(settings)
+    firewall = Firewall()
+    live_guard = guard
+    if live_guard is None:
+        live_guard = BruteForceGuard(
+            firewall,
+            threshold=settings["brute_force"]["threshold"],
+            window_minutes=settings["brute_force"]["window_minutes"],
+            ban_minutes=settings["brute_force"]["ban_minutes"],
+            enabled=bool(settings["brute_force"].get("enabled", True)),
+        )
+
+    def state():
+        shown = events() if callable(events) else events
+        return build_state(live_host, firewall, live_guard, events=shown)
+
+    return MobileApp(
+        state_provider=state,
+        port=int(mobile_settings.get("port") or 8788),
+        settings=settings,
+        actions=Actions(firewall, live_guard),
+        remote_enabled=bool(mobile_settings.get("remote_enabled")),
+        tls_cert=mobile_settings.get("tls_cert", ""),
+        tls_key=mobile_settings.get("tls_key", ""),
+    )
+
+
+def cmd_mobile(args) -> int:
+    """The installable app for a phone, and the phones allowed to use it."""
+    from core.mobile import PAIRING_TTL
+
+    settings = SettingsManager().settings
+    mobile_settings = settings.get("mobile") or {}
+    action = getattr(args, "action", None) or "status"
+    app = _mobile_app(settings)
+
+    if action == "pair":
+        code = app.create_pairing_code()
+        print(f"Pairing code: {code}")
+        print(f"Open {app.url()} on the phone within {PAIRING_TTL // 60} minutes and type it.")
+        print("The code works once. `tbd mobile devices` lists paired phones and "
+              "`tbd mobile revoke ID` removes one.")
+        return 0
+
+    if action == "devices":
+        devices = app.devices.list()
+        if getattr(args, "json", False):
+            print(json.dumps({"devices": devices}, indent=2))
+            return 0
+        if not devices:
+            print("No phone is paired. Run `tbd mobile pair`.")
+            return 0
+        _print_table([[item["id"], item["label"], item["created"]] for item in devices],
+                     ["id", "label", "paired"])
+        return 0
+
+    if action == "revoke":
+        device_id = (getattr(args, "device", "") or "").strip()
+        if not device_id:
+            print("Give the id from `tbd mobile devices`.", file=sys.stderr)
+            return 2
+        ok = app.devices.revoke(device_id)
+        print("Revoked." if ok else "No paired phone with that id.")
+        return 0 if ok else 1
+
+    if action == "start":
+        if getattr(args, "remote", False):
+            app.remote_enabled = True
+            print("Remote access is on for this run only. Set mobile.remote_enabled "
+                  "in settings to keep it.", file=sys.stderr)
+        ok, message, url = app.start()
+        if not ok:
+            print(message, file=sys.stderr)
+            return 1
+        print(f"{message}: {url}")
+        if app.remote_enabled:
+            print("Tunnel requests are served only over https and only for a paired phone.")
+        else:
+            print("Local network only. Pair a phone here first; remote access is a "
+                  "separate switch.")
+        print("Ctrl-C to stop.")
+        try:
+            while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            app.stop()
+        return 0
+
+    payload = {
+        "enabled": bool(mobile_settings.get("enabled")),
+        "port": int(mobile_settings.get("port") or 8788),
+        "url": app.url(),
+        "scheme": app.scheme(),
+        "remote": bool(app.remote_enabled),
+        "paired_devices": app.devices.count(),
+        "pairing_pending": app.pairing.pending(),
+    }
+    lines = [
+        f"mobile app : {'enabled' if payload['enabled'] else 'off'} "
+        f"(starts with `tbd run`)",
+        f"address    : {payload['url']}",
+        f"remote     : {'on' if payload['remote'] else 'off'}",
+        f"phones     : {payload['paired_devices']} paired",
+        f"pairing    : {'a code is waiting' if payload['pairing_pending'] else 'no code issued'}",
+    ]
+    _emit(payload, getattr(args, "json", False), lines)
     return 0
 
 
@@ -828,6 +969,16 @@ def build_parser() -> argparse.ArgumentParser:
     panel.add_argument("action", nargs="?", default="status",
                        choices=["status", "start", "token"])
     panel.set_defaults(func=cmd_panel)
+
+    mobile_parser = sub.add_parser("mobile", help="installable app for a phone")
+    mobile_parser.add_argument("action", nargs="?", default="status",
+                               choices=["status", "start", "pair", "devices", "revoke"])
+    mobile_parser.add_argument("device", nargs="?", default="",
+                               help="device id, for revoke")
+    mobile_parser.add_argument("--remote", action="store_true",
+                               help="serve tunnel requests for this run only")
+    mobile_parser.add_argument("--json", action="store_true")
+    mobile_parser.set_defaults(func=cmd_mobile)
 
     update = sub.add_parser("update", help="signed definition bundles")
     update.add_argument("action", nargs="?", default="status",
