@@ -3,9 +3,14 @@
 `core.panel` stays what it was: a read-only page for a phone on the same
 network, reached with a token in the path, refused for anything routable from
 the internet. This module is the app worth installing. It serves an installable
-web app (a PWA, so the same code runs on Android and iOS) and a small JSON API
-behind device authentication, so the phone can reach the host from home and
-through a tunnel from anywhere without turning the host into an open page.
+web app (a PWA, so the same code runs on Android and iOS) and a JSON API behind
+device authentication, so the phone can reach the host from home and through a
+tunnel from anywhere without turning the host into an open page.
+
+It has the same reach as the desktop window: every screen, and every action the
+CLI can take on the host, with the host's own privilege check deciding whether
+an action works. `core.mobile_actions` owns that reach; this module owns who is
+allowed to ask.
 
 Three rules are enforced here rather than documented and hoped for:
 
@@ -14,17 +19,16 @@ Three rules are enforced here rather than documented and hoped for:
   unless remote access was switched on, the request arrived over https, and
   the cookie names a device that was paired on the host itself. A leaked URL
   is not enough to read this host.
-* The phone may change exactly two things: block an address, and lift a ban.
-  Everything else it sees is read-only, which is what stops a stolen phone
-  from switching a shield off. Both actions need the same root the CLI needs,
-  and both answer with what actually happened.
+* The socket listens on every interface, because a phone on the LAN has to
+  reach it, so the private-address check and the device token are what stand
+  between this port and the network. Both are enforced here, and every refused
+  attempt is written to the host log so a scan is visible rather than silent.
 * Pairing is a six digit code the host prints, valid for ten minutes, single
   use, and burned after five wrong guesses.
 
 There is no background push. A phone with the app closed is reached by the
 Telegram path in `core.telegram`, which already exists; the app notifies while
-it is open. Push would need a push service and a subscription store, and this
-module will not pretend to have one.
+it is open.
 """
 
 import base64
@@ -42,13 +46,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from core.mobile_actions import HostActions
+from core.mobile_ui import APP_HTML, APP_JS, SW_JS
 from core.version import __version__
+
+# The name this module used when it only had block and unban. Kept so an older
+# import keeps working; HostActions has those two methods and everything else.
+Actions = HostActions
 
 DEVICE_COOKIE = "tbd_device"
 COOKIE_MAX_AGE = 180 * 86400
 PAIRING_TTL = 600
 PAIRING_ATTEMPTS = 5
-BODY_LIMIT = 4096
+BODY_LIMIT = 8192
 MAX_DEVICES = 10
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "mobile"
@@ -84,6 +94,71 @@ CSP = (
     "script-src 'self'; connect-src 'self'; manifest-src 'self'; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
+
+# Reads answer with the object the phone asked for. Every one of them needs a
+# paired device; the mapping is here so a new screen has one obvious place to
+# register.
+READ_ROUTES = {
+    "/api/network": "network",
+    "/api/quarantine": "quarantine",
+    "/api/processes": "processes",
+    "/api/feeds": "feeds_status",
+    "/api/update": "update",
+    "/api/canary": "canary",
+    "/api/shields": "shields",
+    "/api/vpn": "vpn",
+    "/api/settings": "settings_view",
+    "/api/devices": "devices",
+    "/api/log": "log",
+    "/api/doctor": "doctor",
+    "/api/unit": "service_unit",
+}
+
+# A route that needs a capability the host does not have answers 409 with the
+# reason, instead of failing somewhere deeper with a confusing message.
+CAPABILITY_GATES = {
+    "/api/block": "block",
+    "/api/firewall/rule": "rules",
+    "/api/firewall/delete": "rules",
+    "/api/firewall/enabled": "rules",
+    "/api/program/block": "programs",
+    "/api/program/unblock": "programs",
+}
+
+# Writes: path -> (method on HostActions, how to read the arguments out of the
+# request body). Every write goes through the same CSRF and Origin check.
+MUTATIONS = {
+    "/api/block": ("block", lambda body: (body.get("address", ""),)),
+    "/api/unban": ("lift_ban", lambda body: (body.get("address", ""),)),
+    "/api/firewall/rule": ("firewall_add", lambda body: (body,)),
+    "/api/firewall/delete": ("firewall_delete", lambda body: (body.get("id", ""),)),
+    "/api/firewall/enabled": ("firewall_set_enabled", lambda body: (body.get("enabled"),)),
+    "/api/program/block": ("program_block", lambda body: (body.get("path", ""),)),
+    "/api/program/unblock": ("program_unblock", lambda body: (body.get("path", ""),)),
+    "/api/process/kill": ("kill_process", lambda body: (body.get("pid"),)),
+    "/api/shield": ("shield_set", lambda body: (body.get("name", ""), body.get("enabled"))),
+    "/api/quarantine/restore": ("quarantine_restore", lambda body: (body.get("id", ""),)),
+    "/api/quarantine/delete": ("quarantine_delete", lambda body: (body.get("id", ""),)),
+    "/api/quarantine/scanned": ("quarantine_scanned", lambda body: ()),
+    "/api/canary/plant": ("canary_plant", lambda body: ()),
+    "/api/canary/clean": ("canary_clean", lambda body: ()),
+    "/api/isolate": ("isolate", lambda body: ()),
+    "/api/network/restore": ("restore_network", lambda body: ()),
+    "/api/vpn/up": ("vpn_up", lambda body: (body.get("name", ""),)),
+    "/api/vpn/down": ("vpn_down", lambda body: (body.get("name", ""),)),
+    "/api/devices/revoke": ("revoke_device", lambda body: (body.get("id", ""),)),
+    "/api/settings": ("update_settings", lambda body: (body.get("settings") or {},)),
+    "/api/telegram/test": ("telegram_test", lambda body: ()),
+    "/api/scan": ("start_scan", lambda body: (body.get("path", ""), bool(body.get("quick")))),
+    "/api/feed/sync": ("start_feed_sync", lambda body: ()),
+    "/api/update/check": ("start_update_check",
+                          lambda body: (body.get("path", ""), body.get("url", ""))),
+    "/api/update/apply": ("start_update_apply",
+                          lambda body: (body.get("path", ""), body.get("url", ""),
+                                        bool(body.get("force")))),
+    "/api/update/rollback": ("start_update_rollback", lambda body: ()),
+    "/api/bench": ("start_bench", lambda body: ()),
+}
 
 
 # ------------------------------------------------------------------- secrets ---
@@ -351,62 +426,19 @@ def classify_client(address: str, headers, remote_enabled: bool) -> tuple:
     return "remote", ""
 
 
-# ------------------------------------------------------------------ actions ---
-
-class Actions:
-    """The only two changes the phone may make, and nothing else."""
-
-    def __init__(self, firewall=None, guard=None):
-        self.firewall = firewall
-        self.guard = guard
-
-    def capabilities(self) -> dict:
-        try:
-            caps = self.firewall.capabilities() if self.firewall is not None else {}
-        except Exception:
-            caps = {}
-        return {
-            "block": bool(caps.get("available")),
-            "lift_ban": self.guard is not None,
-            "firewall": caps.get("backend", "") or "",
-            "detail": caps.get("detail", "") or "",
-        }
-
-    def block(self, address: str) -> tuple:
-        from core.firewall import valid_address
-
-        address = (address or "").strip()
-        if self.firewall is None:
-            return False, "No firewall on this host."
-        if not valid_address(address):
-            return False, "That is not an IP address or a CIDR block."
-        ok, message, _commands = self.firewall.add_rule(
-            action="block", direction="in", address=address, label="mobile")
-        return ok, message
-
-    def lift_ban(self, address: str) -> tuple:
-        from core.firewall import valid_address
-
-        address = (address or "").strip()
-        if self.guard is None:
-            return False, "The brute-force guard is not running on this host."
-        if not valid_address(address):
-            return False, "That is not an IP address."
-        ok, message = self.guard.unban(address)
-        return bool(ok), message
-
-
 # ---------------------------------------------------------------------- app ---
 
 class MobileApp:
     def __init__(self, state_provider=None, port: int = 8788, host: str = "0.0.0.0",
                  settings=None, actions=None, devices_path=None, pairing_path=None,
-                 remote_enabled: bool = False, tls_cert: str = "", tls_key: str = ""):
+                 remote_enabled: bool = False, tls_cert: str = "", tls_key: str = "",
+                 on_event=None):
         self.state_provider = state_provider
         self.requested_port = int(port or 8788)
         self.host = host
         self.settings = settings or {}
-        self.actions = actions if actions is not None else Actions()
+        self.actions = actions if actions is not None else HostActions()
+        self.on_event = on_event
         root = self._config_root()
         self.devices = DeviceStore(devices_path or (root / "mobile_devices.json"))
         self.pairing = PairingStore(pairing_path or (root / "mobile_pairing.json"))
@@ -417,6 +449,13 @@ class MobileApp:
         self._server = None
         self._thread = None
         self.port = self.requested_port
+        self._notes = {}
+        self._note_lock = threading.Lock()
+        if getattr(self.actions, "device_store", None) is None:
+            try:
+                self.actions.device_store = self.devices
+            except Exception:
+                pass
 
     @staticmethod
     def _config_root() -> Path:
@@ -485,15 +524,40 @@ class MobileApp:
     def url(self) -> str:
         return f"{self.scheme()}://{lan_address()}:{self.port}/"
 
+    def wide_bind(self) -> bool:
+        """True when the socket answers every interface, which is the default
+        because a phone on the LAN has to reach it."""
+        return self.host in ("0.0.0.0", "::", "")
+
     # -- pairing ------------------------------------------------------------
     def create_pairing_code(self) -> str:
         return self.pairing.create()
 
-    def pair(self, code: str, label: str = "") -> tuple:
+    def pair(self, code: str, label: str = "", client: str = "") -> tuple:
         if not self.pairing.consume(code):
+            self.note("MOBILE", f"Pairing attempt from {client or 'an unknown address'} "
+                                f"refused: wrong or expired code.")
             return False, "That code is wrong or has expired. Run `tbd mobile pair` again.", None
         token, record = self.devices.add(label)
+        self.note("MOBILE", f"Paired a phone from {client or 'an unknown address'} "
+                            f"as {record['label']} ({record['id']}).")
         return True, "paired", {"token": token, "device": record}
+
+    # -- logging ------------------------------------------------------------
+    def note(self, category: str, message: str, key: str = "", window: int = 300):
+        """Write to the host log. A refused request is logged once per key per
+        window, so a scan is visible without filling the disk."""
+        now = time.time()
+        if key:
+            with self._note_lock:
+                if now - float(self._notes.get(key, 0)) < window:
+                    return
+                self._notes[key] = now
+        if self.on_event:
+            try:
+                self.on_event(category, message)
+            except Exception:
+                pass
 
     # -- requests -----------------------------------------------------------
     def classify(self, address: str, headers) -> tuple:
@@ -526,6 +590,10 @@ class MobileApp:
             "version": __version__,
             "mode": kind,
             "device": {"id": record.get("id", ""), "label": record.get("label", "")},
+            "bind": {"host": self.host, "port": self.port, "scheme": self.scheme(),
+                     "wide": self.wide_bind()},
+            "paired_devices": self.devices.count(),
+            "remote_enabled": self.remote_enabled,
             "actions": self.actions.capabilities(),
             "state": state,
         }
@@ -628,7 +696,23 @@ class _Handler(BaseHTTPRequestHandler):
     def _allowed(self):
         app = self.server.app
         kind, reason = app.classify(self.client_address[0], self.headers)
+        if kind == "denied":
+            app.note("MOBILE", f"Refused a request from {self.client_address[0]}: {reason}",
+                     key="deny:" + str(self.client_address[0]))
         return kind, reason
+
+    def _require_device(self, kind: str):
+        app = self.server.app
+        record = app.authenticate(self.headers)
+        if record is None:
+            app.note("MOBILE", "An unpaired device asked for "
+                               f"{urlsplit(self.path).path} from "
+                               f"{self.client_address[0]}.",
+                     key="unpaired:" + str(self.client_address[0]), window=600)
+            self._json(401, {"error": "unpaired",
+                             "detail": "Pair this phone from the host with `tbd mobile pair`."})
+            return None
+        return record
 
     # -- routes -------------------------------------------------------------
     def do_GET(self):
@@ -638,18 +722,36 @@ class _Handler(BaseHTTPRequestHandler):
             self._not_found()
             return
         path = urlsplit(self.path).path
-        if path == "/api/state":
-            record = app.authenticate(self.headers)
-            if record is None:
-                self._json(401, {"error": "unpaired",
-                                 "detail": "Pair this phone from the host with `tbd mobile pair`."})
-                return
-            self._json(200, app.payload(record, kind))
-            return
         if path in STATIC_TYPES:
             self._send(200, STATIC_TYPES[path], asset_bytes(path))
             return
-        self._not_found()
+        if path == "/api/state":
+            record = self._require_device(kind)
+            if record is None:
+                return
+            self._json(200, app.payload(record, kind))
+            return
+        if path == "/api/job":
+            if self._require_device(kind) is None:
+                return
+            self._json(200, app.actions.jobs.snapshot())
+            return
+        name = READ_ROUTES.get(path)
+        if name is None:
+            self._not_found()
+            return
+        if self._require_device(kind) is None:
+            return
+        method = getattr(app.actions, name, None)
+        if method is None:
+            self._not_found()
+            return
+        try:
+            result = method()
+        except Exception as exc:
+            self._json(500, {"error": type(exc).__name__, "detail": str(exc)})
+            return
+        self._json(200, result if isinstance(result, dict) else {"result": result})
 
     def do_POST(self):
         app = self.server.app
@@ -658,21 +760,23 @@ class _Handler(BaseHTTPRequestHandler):
             self._not_found()
             return
         # A cross-site form cannot set a header and cannot survive the origin
-        # check, so neither can be used to spend a pairing attempt or a ban.
+        # check, so neither can be used to spend a pairing attempt or a rule.
         if self.headers.get("X-TBD-Client") != "mobile" or not app.same_origin(self.headers):
-            self._json(403, {"error": "refused",
-                             "detail": "This request did not come from the TBD app."})
+            self._json(403, {"ok": False,
+                             "message": "This request did not come from the TBD app."})
             return
         path = urlsplit(self.path).path
         client = self.client_address[0]
 
         if path == "/api/pair":
             if app.limiter.blocked(client):
+                app.note("MOBILE", f"Pairing from {client} blocked: too many attempts.",
+                         key="pairlimit:" + client, window=600)
                 self._json(429, {"error": "too many attempts",
                                  "detail": "Wait a few minutes, then run `tbd mobile pair` again."})
                 return
             body = self._body()
-            ok, message, result = app.pair(body.get("code", ""), body.get("label", ""))
+            ok, message, result = app.pair(body.get("code", ""), body.get("label", ""), client)
             if not ok:
                 app.limiter.fail(client)
                 self._json(401, {"error": "not paired", "detail": message})
@@ -684,35 +788,58 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"paired": True, "device": result["device"]}, cookie=cookie)
             return
 
-        record = app.authenticate(self.headers)
+        record = self._require_device(kind)
         if record is None:
-            self._json(401, {"error": "unpaired"})
-            return
-
-        if path in ("/api/block", "/api/unban"):
-            body = self._body()
-            address = body.get("address", "")
-            if path == "/api/block":
-                caps = app.actions.capabilities()
-                if not caps.get("block"):
-                    self._json(409, {"error": "unsupported",
-                                     "detail": caps.get("detail") or
-                                     "This host has no firewall backend TBD can control."})
-                    return
-                ok, message = app.actions.block(address)
-            else:
-                ok, message = app.actions.lift_ban(address)
-            self._json(200 if ok else 400, {"ok": bool(ok), "message": message,
-                                            "address": address})
             return
 
         if path == "/api/logout":
             app.devices.revoke(record.get("id", ""))
+            app.note("MOBILE", f"Phone {record.get('label', '')} unpaired itself.")
             expired = f"{DEVICE_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
-            self._json(200, {"ok": True}, cookie=expired)
+            self._json(200, {"ok": True, "message": "This phone was unpaired."}, cookie=expired)
             return
 
-        self._not_found()
+        entry = MUTATIONS.get(path)
+        if entry is None:
+            self._not_found()
+            return
+        need = CAPABILITY_GATES.get(path)
+        if need:
+            caps = app.actions.capabilities()
+            if not caps.get(need):
+                self._json(409, {"ok": False, "error": "unsupported",
+                                 "message": caps.get("detail") or
+                                 "This host has no firewall backend TBD can control."})
+                return
+        if path == "/api/isolate" and kind == "remote":
+            self._json(409, {"ok": False,
+                             "message": ("Cutting the network would cut the tunnel this request "
+                                         "came through, so it is only offered on the local "
+                                         "network.")})
+            return
+        name, builder = entry
+        try:
+            args = builder(self._body())
+        except Exception as exc:
+            self._json(400, {"ok": False, "message": str(exc)})
+            return
+        method = getattr(app.actions, name, None)
+        if method is None:
+            self._not_found()
+            return
+        try:
+            result = method(*args)
+        except Exception as exc:
+            self._json(500, {"ok": False, "message": f"{type(exc).__name__}: {exc}"})
+            return
+        if isinstance(result, tuple):
+            ok = bool(result[0])
+            message = str(result[1]) if len(result) > 1 else ""
+            data = result[2] if len(result) > 2 else None
+        else:
+            ok, message, data = True, "Done.", result
+        self._json(200 if ok else 400, {"ok": ok, "message": message, "data": data,
+                                        "by": record.get("label", "")})
 
 
 def lan_address() -> str:
@@ -726,454 +853,3 @@ def lan_address() -> str:
             return socket.gethostbyname(socket.gethostname())
         except Exception:
             return "127.0.0.1"
-
-
-APP_HTML = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0e14">
-<meta name="color-scheme" content="dark">
-<title>TBD</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="TBD">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style>
-:root{color-scheme:dark;--bg:#0b0e14;--card:#121722;--line:#1f2733;--text:#e8ecf1;
---muted:#8a94a6;--ok:#5bd67f;--warn:#ffc95b;--bad:#ff8a8a;--accent:#4dabf7}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);
-font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
--webkit-text-size-adjust:100%}
-body{padding:env(safe-area-inset-top) env(safe-area-inset-right)
-env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
-padding:14px 16px;background:rgba(11,14,20,.94);backdrop-filter:blur(8px);
-border-bottom:1px solid var(--line)}
-header h1{font-size:17px;margin:0;letter-spacing:.02em;flex:1}
-.badge{font-size:12px;padding:5px 11px;border-radius:999px;background:#14351f;color:var(--ok)}
-.badge.alert{background:#3a1618;color:var(--bad)}
-.badge.paused{background:#3a2f14;color:var(--warn)}
-main{padding:14px;display:grid;gap:12px;max-width:680px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
-.card h2{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);
-margin:0 0 10px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;
-border-bottom:1px solid #1a212c;font-size:15px}
-.row:last-child{border-bottom:0}
-.row .k{color:var(--muted)}
-.mono{font-variant-numeric:tabular-nums}
-.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
-button{font:inherit;border-radius:12px;border:1px solid var(--line);background:#1a2231;
-color:var(--text);padding:11px 14px;min-height:44px;cursor:pointer}
-button:active{background:#243044}
-button.primary{background:#1d4ed8;border-color:#1d4ed8}
-button.danger{background:#3a1618;border-color:#5b2326;color:#ffb4b4}
-button:disabled{opacity:.5}
-.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-input[type=text]{font:inherit;flex:1;min-width:0;padding:11px 12px;border-radius:12px;
-border:1px solid var(--line);background:#0d1219;color:var(--text);min-height:44px}
-pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;color:#9aa4b5;margin:0;
-font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.hint{color:var(--muted);font-size:13px;margin:8px 0 0}
-footer{padding:18px 16px 28px;color:#5c6677;font-size:12px;text-align:center}
-#pairing{display:none}
-#pairing.on{display:block}
-#pairing input{width:100%;text-align:center;letter-spacing:.4em;font-size:22px}
-#app.off{display:none}
-.bans{display:grid;gap:8px}
-.ban{display:flex;align-items:center;gap:10px;justify-content:space-between;
-padding:8px 0;border-bottom:1px solid #1a212c}
-.ban:last-child{border-bottom:0}
-.ban .who{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
-.ban .meta{color:var(--muted);font-size:12px}
-.msg{margin-top:10px;font-size:13px}
-</style>
-</head>
-<body>
-<header>
-  <h1>TBD <span id="ver" class="mono"></span></h1>
-  <span id="status" class="badge">Connecting</span>
-</header>
-<main>
-  <section id="pairing" class="card">
-    <h2>Pair this phone</h2>
-    <p class="hint">On the host, run <b>tbd mobile pair</b> and type the six digits it prints.
-    The code works once and expires in ten minutes.</p>
-    <form id="pairform" autocomplete="off">
-      <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-             placeholder="000000" aria-label="Pairing code" required>
-      <div class="actions">
-        <button class="primary" type="submit">Pair</button>
-      </div>
-    </form>
-    <p id="pairmsg" class="msg"></p>
-  </section>
-
-  <div id="app" class="off">
-    <section class="card">
-      <h2>Protection</h2>
-      <div id="protection"></div>
-    </section>
-    <section class="card">
-      <h2>Firewall</h2>
-      <div id="firewall"></div>
-    </section>
-    <section class="card" id="bancard" hidden>
-      <h2>Banned addresses</h2>
-      <div id="bans" class="bans"></div>
-    </section>
-    <section class="card">
-      <h2>Recent events</h2>
-      <pre id="events">Nothing reported yet.</pre>
-    </section>
-    <section class="card">
-      <h2>Block an address</h2>
-      <div class="actions">
-        <input id="address" type="text" inputmode="decimal" placeholder="203.0.113.9"
-               aria-label="Address to block">
-        <button id="blockbtn" class="danger" type="button">Block</button>
-      </div>
-      <p id="actionmsg" class="msg"></p>
-      <p class="hint" id="actionhint"></p>
-    </section>
-    <section class="card">
-      <h2>Alerts</h2>
-      <div class="actions">
-        <button id="notifybtn" type="button">Turn on notifications</button>
-        <button id="logoutbtn" type="button">Unpair this phone</button>
-      </div>
-      <p class="hint" id="notifyhint">Alerts show while this app is open. For a closed
-      phone, use the Telegram alerts TBD already sends.</p>
-    </section>
-  </div>
-</main>
-<footer id="foot">Read-only except blocking and lifting a ban.</footer>
-<script src="/app.js" defer></script>
-</body>
-</html>
-"""
-
-APP_JS = """(function () {
-  'use strict';
-  var timer = null;
-  var lastAlert = window.localStorage.getItem('tbd.lastAlert') || '';
-  var pairing = document.getElementById('pairing');
-  var appBox = document.getElementById('app');
-
-  function text(node, value) {
-    node.textContent = value === undefined || value === null ? '' : String(value);
-  }
-
-  function row(key, value, cls) {
-    var div = document.createElement('div');
-    div.className = 'row';
-    var k = document.createElement('span');
-    k.className = 'k';
-    text(k, key);
-    var v = document.createElement('span');
-    if (cls) { v.className = cls; }
-    text(v, value);
-    div.appendChild(k);
-    div.appendChild(v);
-    return div;
-  }
-
-  function fill(target, rows) {
-    target.innerHTML = '';
-    rows.forEach(function (item) { target.appendChild(item); });
-  }
-
-  function setStatus(payload) {
-    var badge = document.getElementById('status');
-    var state = payload.state || {};
-    var label = state.status_text || 'Unknown';
-    badge.className = 'badge';
-    if (Number(state.threats || 0) > 0) { badge.className = 'badge alert'; }
-    else if (label === 'Protection paused') { badge.className = 'badge paused'; }
-    text(badge, label);
-  }
-
-  function renderBans(payload) {
-    var card = document.getElementById('bancard');
-    var box = document.getElementById('bans');
-    var bans = (payload.state || {}).bans || [];
-    box.innerHTML = '';
-    if (!bans.length) { card.hidden = true; return; }
-    card.hidden = false;
-    bans.forEach(function (ban) {
-      var line = document.createElement('div');
-      line.className = 'ban';
-      var left = document.createElement('div');
-      var who = document.createElement('div');
-      who.className = 'who';
-      text(who, ban.ip);
-      var meta = document.createElement('div');
-      meta.className = 'meta';
-      text(meta, ban.count + ' failures, ' + Math.round((ban.remaining || 0) / 60) + ' min left');
-      left.appendChild(who);
-      left.appendChild(meta);
-      line.appendChild(left);
-      if (payload.actions && payload.actions.lift_ban) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        text(button, 'Lift');
-        button.addEventListener('click', function () { act('/api/unban', ban.ip, button); });
-        line.appendChild(button);
-      }
-      box.appendChild(line);
-    });
-  }
-
-  function render(payload) {
-    var state = payload.state || {};
-    document.getElementById('ver').textContent = 'v' + (payload.version || '');
-    setStatus(payload);
-    fill(document.getElementById('protection'), [
-      row('Threats blocked', state.threats || 0),
-      row('Canaries', state.canaries || 0),
-      row('Quarantined', state.quarantine || 0),
-      row('Shields running', state.shields_running || '0/0'),
-      row('Host', state.hostname || ''),
-      row('Uptime', state.uptime || ''),
-      row('Privileges', state.privileges || '')
-    ]);
-    var firewall = state.firewall || {};
-    fill(document.getElementById('firewall'), [
-      row('Backend', firewall.backend || 'none'),
-      row('State', firewall.enabled ? 'on' : 'off', firewall.enabled ? 'ok' : 'warn'),
-      row('TBD rules', (firewall.rules || []).length),
-      row('Mode', payload.mode === 'remote' ? 'remote, over https' : 'on your network')
-    ]);
-    var events = state.events || [];
-    text(document.getElementById('events'),
-         events.length ? events.join('\\n') : 'Nothing reported yet.');
-    renderBans(payload);
-    var caps = payload.actions || {};
-    document.getElementById('blockbtn').disabled = !caps.block;
-    text(document.getElementById('actionhint'), caps.block
-      ? 'Adds a TBD firewall rule that blocks this address inbound.'
-      : (caps.detail || 'This host has no firewall backend TBD can control.'));
-    maybeNotify(events, state);
-  }
-
-  function maybeNotify(events, state) {
-    if (!events.length) { return; }
-    // Compare the newest line, not how many lines there are: the host keeps
-    // fifteen, so a count stops changing the moment the list is full.
-    var newest = String(events[0]);
-    if (newest === lastAlert) { return; }
-    lastAlert = newest;
-    window.localStorage.setItem('tbd.lastAlert', newest);
-    if (window.Notification && window.Notification.permission === 'granted' && document.hidden) {
-      try {
-        new window.Notification('TBD: ' + (state.status_text || 'alert'), {
-          body: newest, icon: '/icon-192.png', tag: 'tbd-alert'
-        });
-      } catch (error) { /* a phone that refuses notifications is not an error */ }
-    }
-  }
-
-  function showPairing(message) {
-    pairing.classList.add('on');
-    appBox.classList.add('off');
-    text(document.getElementById('pairmsg'), message || '');
-    var badge = document.getElementById('status');
-    badge.className = 'badge paused';
-    text(badge, 'Not paired');
-  }
-
-  function showApp() {
-    pairing.classList.remove('on');
-    appBox.classList.remove('off');
-  }
-
-  function saveState(payload) {
-    try {
-      window.localStorage.setItem('tbd.lastState',
-        JSON.stringify({at: Date.now(), payload: payload}));
-    } catch (error) { /* private mode: nothing to cache, nothing to break */ }
-  }
-
-  function cachedState() {
-    try {
-      var raw = window.localStorage.getItem('tbd.lastState');
-      var parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && parsed.payload && parsed.payload.state) { return parsed; }
-    } catch (error) { /* a corrupt cache is the same as no cache */ }
-    return null;
-  }
-
-  function showOffline(at) {
-    var badge = document.getElementById('status');
-    badge.className = 'badge paused';
-    text(badge, 'Offline');
-    document.getElementById('blockbtn').disabled = true;
-    text(document.getElementById('actionhint'),
-         'Blocking needs the host. This screen is the last update it sent.');
-    if (at) {
-      var when = new Date(at);
-      document.getElementById('foot').textContent =
-        'Offline. Showing the last update from ' + when.toLocaleTimeString() + '.';
-    }
-  }
-
-  function load() {
-    window.fetch('/api/state', {headers: {'Accept': 'application/json'}, cache: 'no-store'})
-      .then(function (response) {
-        if (response.status === 401) { showPairing(''); return null; }
-        if (!response.ok) { throw new Error('HTTP ' + response.status); }
-        return response.json();
-      })
-      .then(function (payload) {
-        if (!payload) { return; }
-        showApp();
-        render(payload);
-        saveState(payload);
-      })
-      .catch(function () {
-        var cached = cachedState();
-        if (cached) {
-          showApp();
-          render(cached.payload);
-          showOffline(cached.at);
-          return;
-        }
-        showOffline(0);
-      });
-  }
-
-  function act(path, address, button) {
-    var message = document.getElementById('actionmsg');
-    if (button) { button.disabled = true; }
-    window.fetch(path, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-TBD-Client': 'mobile'},
-      body: JSON.stringify({address: address})
-    }).then(function (response) {
-      return response.json().then(function (data) { return {ok: response.ok, data: data}; });
-    }).then(function (result) {
-      text(message, result.data.message || (result.ok ? 'Done.' : 'Refused.'));
-      message.className = 'msg ' + (result.ok ? 'ok' : 'bad');
-      load();
-    }).catch(function () {
-      text(message, 'The host did not answer.');
-      message.className = 'msg bad';
-    }).then(function () { if (button) { button.disabled = false; } });
-  }
-
-  document.getElementById('pairform').addEventListener('submit', function (event) {
-    event.preventDefault();
-    var code = document.getElementById('code').value.trim();
-    var message = document.getElementById('pairmsg');
-    window.fetch('/api/pair', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-TBD-Client': 'mobile'},
-      body: JSON.stringify({code: code, label: navigator.platform || 'phone'})
-    }).then(function (response) {
-      return response.json().then(function (data) { return {ok: response.ok, data: data}; });
-    }).then(function (result) {
-      if (result.ok) {
-        text(message, 'Paired.');
-        message.className = 'msg ok';
-        load();
-      } else {
-        text(message, result.data.detail || 'That code did not work.');
-        message.className = 'msg bad';
-      }
-    });
-  });
-
-  document.getElementById('blockbtn').addEventListener('click', function () {
-    var address = document.getElementById('address').value.trim();
-    if (!address) { return; }
-    act('/api/block', address, this);
-  });
-
-  document.getElementById('logoutbtn').addEventListener('click', function () {
-    window.fetch('/api/logout', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', 'X-TBD-Client': 'mobile'},
-      body: '{}'
-    }).then(function () { showPairing('This phone was unpaired. Pair it again to use it.'); });
-  });
-
-  document.getElementById('notifybtn').addEventListener('click', function () {
-    var hint = document.getElementById('notifyhint');
-    if (!window.Notification) {
-      text(hint, 'This browser has no notification support.');
-      return;
-    }
-    window.Notification.requestPermission().then(function (result) {
-      text(hint, result === 'granted'
-        ? 'Notifications are on while the app is open.'
-        : 'Notifications stay off. Telegram still reaches you.');
-    });
-  });
-
-  if ('serviceWorker' in navigator && window.isSecureContext) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function () { /* http: not installable */ });
-    });
-  } else if (!window.isSecureContext) {
-    document.getElementById('foot').textContent =
-      'Installable over https only. On plain http this page works, the app does not install.';
-  }
-
-  load();
-  timer = window.setInterval(load, 5000);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { load(); }
-  });
-})();
-"""
-
-SW_JS = """/* TBD mobile companion service worker. Caches the shell so the app opens
-   without a network, and never caches an answer from /api/. */
-const CACHE = 'tbd-__VERSION__';
-const SHELL = ['/', '/app.js', '/manifest.webmanifest', '/icon-192.png',
-               '/icon-512.png', '/apple-touch-icon.png'];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE)
-    .then((cache) => cache.addAll(SHELL))
-    .then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((key) => key !== CACHE)
-      .map((key) => caches.delete(key))))
-    .then(() => self.clients.claim()));
-});
-
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') { return; }
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) { return; }
-  if (url.pathname.startsWith('/api/')) { return; }
-  event.respondWith(
-    caches.match(request).then((hit) => hit || fetch(request).then((response) => {
-      if (response && response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(request, copy));
-      }
-      return response;
-    }).catch(() => caches.match('/')))
-  );
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(self.clients.matchAll({type: 'window'}).then((list) => {
-    if (list.length) { return list[0].focus(); }
-    return self.clients.openWindow('/');
-  }));
-});
-"""

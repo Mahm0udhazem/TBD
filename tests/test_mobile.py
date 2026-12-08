@@ -22,6 +22,7 @@ import pytest
 from core import mobile
 from core.mobile import (Actions, AttemptLimiter, DeviceStore, MobileApp,
                          PairingStore, classify_client, hash_secret)
+from core.mobile_actions import JobRunner
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -644,3 +645,198 @@ def test_cli_devices_and_revoke(tmp_path):
     revoked = _cli(["revoke", record["id"]], env)
     assert revoked.returncode == 0, revoked.stderr
     assert DeviceStore(tmp_path / "TBD" / "mobile_devices.json").count() == 0
+
+
+# ------------------------------------------------------------ every route ---
+
+class StubActions:
+    """Answers each route with its own name, so these tests are about routing,
+    auth and the gates rather than about what the host does."""
+
+    def __init__(self):
+        self.calls = []
+        self.jobs = JobRunner()
+        self.device_store = None
+
+    def capabilities(self):
+        return {"block": True, "lift_ban": True, "rules": True, "programs": True,
+                "allow_rules": False, "firewall": "iptables", "detail": ""}
+
+    def network(self): return {"backend": "iptables", "rules": [], "programs": []}
+    def quarantine(self): return {"items": [], "count": 0}
+    def processes(self): return {"processes": [], "total": 0}
+    def feeds_status(self): return {"available": True, "count": 1}
+    def update(self): return {"installed": True}
+    def canary(self): return {"available": True, "count": 0}
+    def shields(self): return {"available": True, "items": []}
+    def vpn(self): return {"supported": False, "tunnels": []}
+    def settings_view(self): return {"available": True, "settings": {}, "secrets_set": {}}
+    def devices(self): return {"devices": [], "count": 0}
+    def log(self): return {"lines": []}
+    def doctor(self): return {"ok": True, "checks": []}
+    def service_unit(self): return {"unit": "[Unit]"}
+
+    def block(self, address):
+        self.calls.append(("block", address))
+        return True, "Rule added.", None
+
+    def update_settings(self, patch):
+        self.calls.append(("settings", patch))
+        return True, "Saved.", {"applied": ["auto_kill"], "refused": []}
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def recorder(*args):
+            self.calls.append((name, args))
+            return True, name + " done.", {"echo": list(args)}
+        return recorder
+
+
+@pytest.fixture()
+def stub(tmp_path):
+    actions = StubActions()
+    notes = []
+    instance = MobileApp(state_provider=state, port=0, host="127.0.0.1",
+                         actions=actions, devices_path=tmp_path / "d.json",
+                         pairing_path=tmp_path / "p.json",
+                         on_event=lambda category, message: notes.append((category, message)))
+    ok, message, _url = instance.start()
+    assert ok, message
+    instance.notes = notes
+    yield instance
+    instance.stop()
+
+
+@pytest.mark.parametrize("path", sorted(mobile.READ_ROUTES))
+def test_every_read_route_needs_a_paired_device(stub, path):
+    assert request(stub, "GET", path)["status"] == 401
+    cookie = pair(stub)
+    result = request(stub, "GET", path, headers={"Cookie": cookie})
+    assert result["status"] == 200
+    assert isinstance(result["json"], dict)
+
+
+@pytest.mark.parametrize("path", sorted(mobile.MUTATIONS))
+def test_every_mutation_needs_the_app_header(stub, path):
+    cookie = pair(stub)
+    result = request(stub, "POST", path, {}, {"Cookie": cookie})
+    assert result["status"] == 403
+    assert stub.actions.calls == []
+
+
+@pytest.mark.parametrize("path", sorted(mobile.MUTATIONS))
+def test_every_mutation_reaches_an_action(stub, path):
+    cookie = pair(stub)
+    result = request(stub, "POST", path, {}, {"X-TBD-Client": "mobile", "Cookie": cookie})
+    assert result["status"] in (200, 400), result["body"]
+    assert stub.actions.calls, path
+
+
+def test_job_route_reports_the_runner(stub):
+    cookie = pair(stub)
+    result = request(stub, "GET", "/api/job", headers={"Cookie": cookie})
+    assert result["status"] == 200
+    assert result["json"]["state"] == "idle"
+
+
+def test_shield_route_passes_name_and_state(stub):
+    cookie = pair(stub)
+    request(stub, "POST", "/api/shield", {"name": "behavioral", "enabled": False},
+            {"X-TBD-Client": "mobile", "Cookie": cookie})
+    assert ("shield_set", ("behavioral", False)) in stub.actions.calls
+
+
+def test_settings_route_passes_the_patch(stub):
+    cookie = pair(stub)
+    result = request(stub, "POST", "/api/settings",
+                     {"settings": {"auto_kill": True}},
+                     {"X-TBD-Client": "mobile", "Cookie": cookie})
+    assert result["status"] == 200
+    assert ("settings", {"auto_kill": True}) in stub.actions.calls
+
+
+def test_isolate_is_refused_through_a_tunnel(stub):
+    stub.remote_enabled = True
+    code = stub.create_pairing_code()
+    result = request(stub, "POST", "/api/pair", {"code": code},
+                     {"X-TBD-Client": "mobile", "X-Forwarded-For": "203.0.113.9",
+                      "X-Forwarded-Proto": "https"})
+    cookie = result["headers"]["set-cookie"].split(";")[0]
+    denied = request(stub, "POST", "/api/isolate", {},
+                     {"X-TBD-Client": "mobile", "Cookie": cookie,
+                      "X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"})
+    assert denied["status"] == 409
+    assert "cut the tunnel" in denied["json"]["message"]
+    local = request(stub, "POST", "/api/isolate", {},
+                    {"X-TBD-Client": "mobile", "Cookie": cookie})
+    assert local["status"] == 200
+    assert any(name == "isolate" for name, _args in stub.actions.calls)
+
+
+def test_capability_gate_answers_409_before_the_action(tmp_path):
+    actions = StubActions()
+
+    def no_programs():
+        return {"block": True, "lift_ban": True, "rules": True, "programs": False,
+                "firewall": "iptables", "detail": "This backend cannot name a program."}
+
+    actions.capabilities = no_programs
+    instance = MobileApp(state_provider=state, port=0, host="127.0.0.1", actions=actions,
+                         devices_path=tmp_path / "d.json", pairing_path=tmp_path / "p.json")
+    ok, message, _url = instance.start()
+    assert ok, message
+    try:
+        cookie = pair(instance)
+        result = request(instance, "POST", "/api/program/block", {"path": "/usr/bin/x"},
+                         {"X-TBD-Client": "mobile", "Cookie": cookie})
+        assert result["status"] == 409
+        assert result["json"]["error"] == "unsupported"
+        assert "cannot name a program" in result["json"]["message"]
+        assert actions.calls == []
+    finally:
+        instance.stop()
+
+
+def test_the_payload_says_how_wide_the_socket_is(tmp_path):
+    for host, wide in (("0.0.0.0", True), ("127.0.0.1", False)):
+        instance = MobileApp(state_provider=state, port=0, host=host, actions=StubActions(),
+                             devices_path=tmp_path / f"{wide}.json",
+                             pairing_path=tmp_path / f"{wide}-p.json")
+        ok, message, _url = instance.start()
+        assert ok, message
+        try:
+            cookie = pair(instance)
+            payload = request(instance, "GET", "/api/state", headers={"Cookie": cookie})["json"]
+            assert payload["bind"]["wide"] is wide
+            assert payload["bind"]["port"] == instance.port
+        finally:
+            instance.stop()
+
+
+def test_a_refused_pairing_is_written_to_the_host_log(stub):
+    stub.create_pairing_code()
+    request(stub, "POST", "/api/pair", {"code": "000000"}, {"X-TBD-Client": "mobile"})
+    assert any("refused" in message and "Pairing" in message
+               for _category, message in stub.notes)
+
+
+def test_a_paired_phone_is_written_to_the_host_log(stub):
+    pair(stub)
+    assert any("Paired a phone" in message for _category, message in stub.notes)
+
+
+def test_a_scan_from_outside_is_logged_once_not_every_time(stub):
+    for _ in range(5):
+        request(stub, "GET", "/", headers={"X-Forwarded-For": "203.0.113.9",
+                                           "X-Forwarded-Proto": "https"})
+    refusals = [message for _category, message in stub.notes if "Refused a request" in message]
+    assert len(refusals) == 1
+
+
+def test_an_unpaired_device_is_logged_once_not_every_poll(stub):
+    for _ in range(6):
+        request(stub, "GET", "/api/state")
+    hits = [message for _category, message in stub.notes if "unpaired device" in message]
+    assert len(hits) == 1

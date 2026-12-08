@@ -175,10 +175,28 @@ def cmd_run(args) -> int:
         write("FIREWALL", "No firewall backend on this host, so bans and "
                           "per-program blocking are off. Run tbd doctor.")
 
+    def apply_runtime(new_settings: dict) -> str:
+        """Push settings the running shields can take, and say what could not."""
+        try:
+            host.apply_config(new_settings)
+            guard.threshold = int(new_settings["brute_force"]["threshold"])
+            guard.window_seconds = int(new_settings["brute_force"]["window_minutes"]) * 60
+            guard.ban_seconds = int(new_settings["brute_force"]["ban_minutes"]) * 60
+            alerter.configure(
+                token=new_settings["telegram"].get("token", ""),
+                chat_id=new_settings["telegram"].get("chat_id", ""),
+                enabled=bool(new_settings["telegram"].get("enabled")),
+            )
+            return " The running shields picked it up."
+        except Exception as exc:
+            return f" Restart tbd run to apply it: {exc}"
+
     mobile_app = None
     if settings.get("mobile", {}).get("enabled"):
         mobile_app = _mobile_app(settings, host=host, guard=guard,
-                                 events=lambda: list(recent))
+                                 events=lambda: list(recent),
+                                 settings_manager=SettingsManager(),
+                                 on_event=write, apply_runtime=apply_runtime)
         ok, message, url = mobile_app.start()
         if ok:
             write("MOBILE", f"Phone app listening at {url}")
@@ -520,14 +538,19 @@ def cmd_panel(args) -> int:
     return 0
 
 
-def _mobile_app(settings: dict, host=None, guard=None, events=None):
+def _mobile_app(settings: dict, host=None, guard=None, events=None,
+                settings_manager=None, on_event=None, apply_runtime=None):
     """Build the phone app around whatever is already watching this host.
 
     When `tbd run` owns the shields they are passed in, so the phone shows the
-    same numbers the console prints. On its own the app still reads live host
-    state, and says plainly that the shields are not running.
+    same numbers the console prints and can act on the same objects. On its own
+    the app still reads live host state, and says plainly that the shields are
+    not running.
     """
-    from core.mobile import Actions, MobileApp
+    from core.feeds import Feeds
+    from core.mobile import MobileApp
+    from core.mobile_actions import HostActions
+    from core.wireguard import WireGuard
 
     mobile_settings = settings.get("mobile") or {}
     live_host = host if host is not None else EngineHost(settings)
@@ -541,19 +564,32 @@ def _mobile_app(settings: dict, host=None, guard=None, events=None):
             ban_minutes=settings["brute_force"]["ban_minutes"],
             enabled=bool(settings["brute_force"].get("enabled", True)),
         )
+    manager = settings_manager or SettingsManager()
 
     def state():
         shown = events() if callable(events) else events
         return build_state(live_host, firewall, live_guard, events=shown)
 
+    actions = HostActions(
+        firewall=firewall,
+        guard=live_guard,
+        settings_manager=manager,
+        host=live_host,
+        feeds=Feeds(),
+        wireguard=WireGuard(),
+        log_provider=events if callable(events) else None,
+        on_event=on_event,
+        apply_runtime=apply_runtime,
+    )
     return MobileApp(
         state_provider=state,
         port=int(mobile_settings.get("port") or 8788),
         settings=settings,
-        actions=Actions(firewall, live_guard),
+        actions=actions,
         remote_enabled=bool(mobile_settings.get("remote_enabled")),
         tls_cert=mobile_settings.get("tls_cert", ""),
         tls_key=mobile_settings.get("tls_key", ""),
+        on_event=on_event,
     )
 
 
@@ -561,10 +597,15 @@ def cmd_mobile(args) -> int:
     """The installable app for a phone, and the phones allowed to use it."""
     from core.mobile import PAIRING_TTL
 
-    settings = SettingsManager().settings
+    settings_manager = SettingsManager()
+    settings = settings_manager.settings
     mobile_settings = settings.get("mobile") or {}
     action = getattr(args, "action", None) or "status"
-    app = _mobile_app(settings)
+
+    def console_event(category: str, message: str):
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [{category}] {message}", flush=True)
+
+    app = _mobile_app(settings, settings_manager=settings_manager, on_event=console_event)
 
     if action == "pair":
         code = app.create_pairing_code()
@@ -654,86 +695,11 @@ def cmd_doctor(args) -> int:
     import shutil
     import socket
 
+    from core.diagnostics import summary
+
     settings = _settings(args)
-    checks = []
-
-    def add(name: str, status: str, detail: str):
-        checks.append({"check": name, "status": status, "detail": detail})
-
-    if sys.version_info >= (3, 9):
-        add("python", "pass", sys.version.split()[0])
-    else:
-        add("python", "fail",
-            f"{sys.version.split()[0]}; TBD needs 3.9 or newer")
-
-    firewall = Firewall()
-    caps = firewall.capabilities()
-    if caps.get("available"):
-        add("firewall", "pass", f"{caps['backend']} backend")
-    else:
-        add("firewall", "fail",
-            "no backend on this host; per-program blocking and bans are off")
-
-    if is_root():
-        add("privileges", "pass", "elevated")
-    else:
-        add("privileges", "warn",
-            "not elevated: bans and firewall changes will be refused")
-
-    if not caps.get("available"):
-        add("tbd rules", "info", "skipped: this host has no backend to hold them")
-    else:
-        try:
-            state = firewall.state(refresh=True)
-            rules = state.get("rules", [])
-            add("tbd rules", "pass", f"{len(rules)} rule(s) in place")
-            if rules and not state.get("enabled"):
-                add("tbd filtering", "warn", "rules exist but filtering is off")
-            elif not rules:
-                add("tbd filtering", "info", "no rules yet; nothing is being filtered")
-        except Exception as exc:
-            add("tbd rules", "warn", f"could not read them: {exc}")
-
-    source = detect_log_source()
-    if source["kind"] == "unsupported":
-        add("auth log", "warn", source.get("reason") or "not readable")
-    else:
-        add("auth log", "pass", source.get("label") or source["kind"])
-
-    try:
-        items = QuarantineManager().get_all_quarantined()
-        add("quarantine", "pass", f"{len(items)} file(s) held")
-    except Exception as exc:
-        add("quarantine", "fail", f"vault unreadable: {exc}")
-
-    add("settings", "pass",
-        f"schema {settings.get('schema', '?')}, profile {settings.get('profile', '?')}")
-
-    port = int((settings.get("panel") or {}).get("port") or 8787)
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind(("127.0.0.1", port))
-        add("panel port", "pass", f"{port} is free")
-    except OSError as exc:
-        add("panel port", "warn", f"{port} is in use: {exc}")
-
-    try:
-        free_gb = shutil.disk_usage(str(Path.home())).free / (1024 ** 3)
-        add("disk", "pass" if free_gb > 0.2 else "warn", f"{free_gb:.1f} GB free")
-    except Exception as exc:
-        add("disk", "warn", f"could not read free space: {exc}")
-
-    if shutil.which("wg"):
-        add("wireguard", "pass", "wg found")
-    else:
-        add("wireguard", "warn", "wg not installed; tunnel control stays off")
-
-    telegram = settings.get("telegram") or {}
-    if telegram.get("enabled") and telegram.get("token") and telegram.get("chat_id"):
-        add("telegram", "pass", "configured")
-    else:
-        add("telegram", "info", "not configured")
+    payload = summary(settings)
+    checks = payload["checks"]
 
     bundle_path = ""
     if getattr(args, "bundle", ""):

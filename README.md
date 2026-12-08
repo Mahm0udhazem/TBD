@@ -63,7 +63,7 @@ Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
 | **Host isolation** | One action drops every network interface, another brings them back. |
 | **WireGuard** | Starts and stops tunnel configurations that already exist on the host. |
 | **Local web panel** | Read-only status page for a phone on the same network, token in the path, private addresses only. Off by default. |
-| **Phone app** | An installable app (PWA, Android and iOS) with the same status, alerts while it is open, and one-tap block and ban-lift behind a paired device. Remote access through a tunnel needs https and its own switch. Off by default. See [docs/MOBILE.md](docs/MOBILE.md). |
+| **Phone app** | The whole panel as an installable app (PWA, Android and iOS): every screen and every host action, behind a paired device. Alerts while it is open. Remote access through a tunnel needs https and its own switch. Off by default. See [docs/MOBILE.md](docs/MOBILE.md). |
 | **Telegram alerts** | Optional, off by default, and the only feature that sends anything about this host off it. The blocklist sync is a download you start yourself. |
 
 Detection only is the default. A hit is reported and nothing is killed or quarantined unless you ask for it, with `--autokill` on `tbd run` or the switch in the desktop app. One heuristic false positive that ends a production process is worse than the threat it guessed at.
@@ -86,7 +86,7 @@ Detection only is the default. A hit is reported and nothing is killed or quaran
 
 ## Numbers instead of adjectives
 
-- `python -m pytest tests -q`: 135 tests on the current main, about 14 s,
+- `python -m pytest tests -q`: 248 tests on the current main, about a minute,
 no display, no root.
 - CI runs the suite on Python 3.10 and 3.12, then `tbd bench --gate` on every
   push. The build fails if idle RSS passes 64 MB, idle CPU passes 1%, or scan

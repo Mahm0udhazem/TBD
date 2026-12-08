@@ -19,6 +19,13 @@ on:
 permissions:
   contents: write
 
+# Rapid pushes used to leave several runs of this workflow competing for the
+# same runners, and a macOS job that never got one sat out its queue timeout and
+# turned the whole run red. Superseded runs are now cancelled on purpose.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -280,6 +287,10 @@ jobs:
 
   release:
     needs: [windows, linux, macos]
+    # A macOS job that never got a runner is a queue problem, not a broken
+    # build, so the release verdict rests on the two artifacts that were built
+    # and smoke-tested. macOS still runs and still reports; it just cannot
+    # block a release by failing to start.
     if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     steps:

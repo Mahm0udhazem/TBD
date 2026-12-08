@@ -33,10 +33,33 @@ written for a server and never checked on a desktop.
     path that already exists, and the app says so instead of implying more.
   - `tbd run` starts the app when `mobile.enabled` is set, so the phone shows
     the same state and the same log lines as the console.
+  - The app is the whole panel, not a status page. Overview, Network, Quarantine,
+    Scan, Processes, Feeds, Definitions, Canary, Doctor, Log, Phones, Service
+    unit and Settings are all there, and every action the CLI can take on the
+    host can be taken from the phone through the same core objects: firewall
+    rules and the filtering switch, program blocks, quarantine restore and
+    delete, ending a process, feed sync, update check/install/rollback, canary
+    plant and clean, a scan and a bench, VPN up and down, network isolation,
+    revoking a phone, the settings whitelist, and a Telegram test. Every write
+    is logged on the host with the phone's label.
+  - A capability the host does not have is refused with `409` and the host's
+    own reason, and the screen shows that reason instead of a control that does
+    nothing. Isolation is not offered through a tunnel, and the screen says why.
+  - Settings from the phone are a fixed whitelist with type and range checks.
+    The Telegram token and the feeds Auth-Key can be set and are never sent
+    back; the app reports only whether they are set.
+  - The app's Overview screen states how it is exposed: the address and port it
+    bound to, whether that is every device on the network or this host only, and
+    whether remote access is on. Pairing attempts, refused tunnel requests and
+    hits on unpaired routes are written to the host log, once per source per
+    window rather than once per poll.
 
 - The desktop app holds a single-instance lock: a second copy exits with a
   message instead of starting a second set of shields on the same host and
   racing the first one on the settings file.
+- `TBD --version-file PATH` writes the version the binary itself carries. A
+  windowed build has no console, so this is how a build or a support script
+  asks the installed app what it is instead of trusting the tree it came from.
 - `tbd doctor --bundle PATH` writes a support bundle with the diagnostics, the
   platform, the log tail and the feed status, with every token, password and
   key replaced by `[removed]` before it is written, so it is safe to send.
@@ -51,7 +74,20 @@ written for a server and never checked on a desktop.
 Phase 0 of the capability plan: the ways the tool could mislead or hurt its host.
 
 ### Fixed
-- The window no longer opens frozen. The shields used to be started
+- The Network page and the process list no longer freeze the window. The
+  firewall state was read with two PowerShell calls on the interface thread
+  every five seconds, and the process list asked for it once per row: 48% of
+  wall clock blocked, worst tick 3.11 s, the Processes page frozen for 3.02 s.
+  The read now happens in the background and the worst tick is 102 ms, still
+  102 ms with a deliberately slowed 2.5 s cold PowerShell.
+- `is_private("")` returned `True`, so an empty address counted as local. The
+  helper now fails closed on an empty, missing or unparseable address, and the
+  private ranges are listed explicitly instead of taken from
+  `ipaddress.is_private`, which counts documentation ranges such as
+  `203.0.113.0/24` and `2001:db8::/32` as private.
+- The AppImage is built on Ubuntu 22.04 instead of 24.04. It used to require
+  glibc 2.38 and exit with a `GLIBC_2.38 not found` error on Ubuntu 22.04 and
+  Debian 12, which is what most people run. The shields used to be started
   before the first frame was drawn, and on Windows that meant reading
   the registry, the scheduled-task store and the per-process IO
   counters with nothing on screen. They now start behind the window,

@@ -181,10 +181,21 @@ python TBD.py mobile devices [--json]   list paired phones
 python TBD.py mobile revoke DEVICE_ID   forget one phone
 ```
 
-The installable app for a phone. It serves the same state as `status`, plus
-two actions: block an address, and lift a ban. Everything is behind a paired
-device: a 256-bit token kept as an `HttpOnly` cookie, of which only a SHA-256
-hash is written to `mobile_devices.json` with mode `0600`.
+The installable app for a phone. It is the whole panel: every screen the
+desktop window has, and every action this CLI can take on the host, from
+firewall rules and quarantine restore to a scan, the feeds, definitions, the
+settings whitelist and revoking a phone. Each one calls the same core object
+the CLI calls, so the same privilege checks and the same refusal messages
+apply, and an action the host cannot perform is refused with `409` and the
+host's reason. Everything is behind a paired device: a 256-bit token kept as an
+`HttpOnly` cookie, of which only a SHA-256 hash is written to
+`mobile_devices.json` with mode `0600`. Every write is logged on the host with
+the phone's label.
+
+The app listens on every interface (`0.0.0.0:8788`, like the desktop panel), and
+serves only clients on a loopback or private address; an empty or unparseable
+client address is refused. The app's own Overview screen states the address it
+bound to and whether that is every device on the network or this host only.
 
 Pairing is a six digit code printed on the host, valid for ten minutes, single
 use, burned after five wrong guesses, and rate limited per address.
