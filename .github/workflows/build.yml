@@ -139,6 +139,49 @@ jobs:
             }
           }
 
+          # A PowerShell child is expected now and then: the firewall state is
+          # read in the background. One that sits there for seconds is the hang
+          # coming back, so watch the children instead of sampling once.
+          $seen = @{}
+          for ($i = 0; $i -lt 24; $i++) {
+            Start-Sleep -Milliseconds 500
+            $kids = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($proc.Id)" -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -match '^(powershell|pwsh)(\.exe)?$' }
+            foreach ($kid in $kids) {
+              if (-not $seen.ContainsKey($kid.ProcessId)) { $seen[$kid.ProcessId] = (Get-Date) }
+            }
+          }
+          $longest = 0
+          foreach ($key in @($seen.Keys)) {
+            $life = ((Get-Date) - $seen[$key]).TotalSeconds
+            if ($life -gt $longest) { $longest = $life }
+          }
+          Write-Host "longest-lived PowerShell child: $([math]::Round($longest,1))s"
+          if ($longest -gt 8) {
+            throw "TBD kept a PowerShell child alive for $([math]::Round($longest,1))s. That is a blocking host read on the interface thread."
+          }
+          $proc.Refresh()
+          if (-not $proc.Responding) { throw "TBD stopped responding while the firewall state was being read." }
+
+          # The About box reads core/version.py, so prove the built binary
+          # carries the version this build is tagged with, not the one in the
+          # tree at some earlier commit.
+          $expected = (Select-String -Path core/version.py -Pattern '__version__ = "([0-9][0-9.]*)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -match '^v([0-9].*)$') {
+            $tagVersion = $Matches[1]
+            if ($tagVersion -ne $expected) {
+              throw "The tag says $tagVersion and core/version.py says $expected. One of them is wrong."
+            }
+          }
+          $built = $null
+          foreach ($log in $logs) {
+            $hit = Select-String -Path $log.FullName -Pattern 'TBD ([0-9][0-9.]+) ready'
+            if ($hit) { $built = $hit.Matches[0].Groups[1].Value; break }
+          }
+          if (-not $built) { throw "The built app never logged the version it is running." }
+          Write-Host "artifact reports version $built, tree says $expected"
+          if ($built -ne $expected) { throw "The artifact reports $built but the tree says $expected." }
+
           Stop-Process -Id $proc.Id -Force
           $uninstaller = Join-Path $env:ProgramFiles 'TBD\unins000.exe'
           if (Test-Path $uninstaller) {
@@ -159,7 +202,10 @@ jobs:
 
   linux:
     needs: [tests, bench]
-    runs-on: ubuntu-latest
+    # 22.04, not latest: an AppImage built on 24.04 needs glibc 2.38 and exits
+    # with a GLIBC_2.38 error on Ubuntu 22.04 and Debian 12, which is what most
+    # people run. The build host sets the floor for everyone who downloads it.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

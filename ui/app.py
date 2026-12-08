@@ -965,6 +965,35 @@ def _human_size(size) -> str:
     return "-"
 
 
+def _tell_already_running() -> None:
+    """Say it where a person can see it.
+
+    The app is built windowed, so a line on stderr goes nowhere and a second
+    launch looked like nothing happened at all. Each platform gets the notice
+    its users already know.
+    """
+    message = "TBD is already running. Its window is in the taskbar."
+    try:
+        import subprocess
+
+        if os.name == "nt":
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, "TBD", 0x40)
+            return
+        if sys.platform == "darwin":
+            subprocess.run(
+                ["osascript", "-e",
+                 'display notification "%s" with title "TBD"' % message],
+                check=False, timeout=5)
+            return
+        subprocess.run(["notify-send", "TBD", message], check=False, timeout=5)
+        return
+    except Exception:
+        pass
+    print(message, file=sys.stderr)
+
+
 def main():
     import tempfile
 
@@ -981,8 +1010,7 @@ def main():
     lock = QLockFile(str(Path(tempfile.gettempdir()) / "tbd-instance.lock"))
     lock.setStaleLockTime(30_000)
     if not lock.tryLock(100):
-        print("TBD is already running. Only one copy can hold the shields.",
-              file=sys.stderr)
+        _tell_already_running()
         return 0
 
     app = QGuiApplication(sys.argv)
