@@ -107,6 +107,28 @@ jobs:
           if (-not $exe) { throw "The installer did not leave TBD.exe where the wizard says it puts it." }
           Write-Host "installed: $exe"
 
+          # The About box reads core/version.py, so prove the built binary
+          # carries the version this build is tagged with, not the one in the
+          # tree at some earlier commit.
+          $expected = (Select-String -Path core/version.py -Pattern '__version__ = "([0-9][0-9.]*)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -match '^v([0-9].*)$') {
+            $tagVersion = $Matches[1]
+            if ($tagVersion -ne $expected) {
+              throw "The tag says $tagVersion and core/version.py says $expected. One of them is wrong."
+            }
+          }
+          $vf = Join-Path $env:TEMP 'tbd-version.txt'
+          if (Test-Path $vf) { Remove-Item $vf }
+          # Start-Process, not the call operator: this is a windowed binary, so
+          # PowerShell starts it and carries on without waiting, and the file
+          # would be read before the app ever wrote it.
+          $vproc = Start-Process -FilePath $exe -ArgumentList '--version-file', $vf -PassThru -Wait
+          if (-not (Test-Path $vf)) { throw "The built binary did not report its own version (exit $($vproc.ExitCode))." }
+          $built = (Get-Content $vf -Raw).Trim()
+          Write-Host "artifact reports version $built, tree says $expected"
+          if ($built -ne $expected) { throw "The artifact reports $built but the tree says $expected." }
+
+
           $env:QT_QPA_PLATFORM = 'offscreen'
           $sw = [Diagnostics.Stopwatch]::StartNew()
           $proc = Start-Process -FilePath $exe -PassThru
@@ -160,27 +182,6 @@ jobs:
           }
           $proc.Refresh()
           if (-not $proc.Responding) { throw "TBD stopped responding while the firewall state was being read." }
-
-          # The About box reads core/version.py, so prove the built binary
-          # carries the version this build is tagged with, not the one in the
-          # tree at some earlier commit.
-          $expected = (Select-String -Path core/version.py -Pattern '__version__ = "([0-9][0-9.]*)"').Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_NAME -match '^v([0-9].*)$') {
-            $tagVersion = $Matches[1]
-            if ($tagVersion -ne $expected) {
-              throw "The tag says $tagVersion and core/version.py says $expected. One of them is wrong."
-            }
-          }
-          $vf = Join-Path $env:TEMP 'tbd-version.txt'
-          if (Test-Path $vf) { Remove-Item $vf }
-          # Start-Process, not the call operator: this is a windowed binary, so
-          # PowerShell starts it and carries on without waiting, and the file
-          # would be read before the app ever wrote it.
-          $vproc = Start-Process -FilePath $exe -ArgumentList '--version-file', $vf -PassThru -Wait
-          if (-not (Test-Path $vf)) { throw "The built binary did not report its own version (exit $($vproc.ExitCode))." }
-          $built = (Get-Content $vf -Raw).Trim()
-          Write-Host "artifact reports version $built, tree says $expected"
-          if ($built -ne $expected) { throw "The artifact reports $built but the tree says $expected." }
 
           Stop-Process -Id $proc.Id -Force
           $uninstaller = Join-Path $env:ProgramFiles 'TBD\unins000.exe'
