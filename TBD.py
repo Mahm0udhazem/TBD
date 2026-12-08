@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 CLI_COMMANDS = {
-    "status", "doctor", "bench", "run", "scan", "firewall", "ban", "quarantine", "canary",
+    "status", "doctor", "bench", "update", "run", "scan", "firewall", "ban", "quarantine", "canary",
     "feed", "vpn", "panel", "service",
 }
 

@@ -12,6 +12,7 @@
     tbd vpn list|up|down
     tbd doctor                      check this host before trusting it
     tbd bench                       measure idle cost and scan speed
+    tbd update status|check|apply|rollback   signed definition bundles
     tbd service print               a systemd unit for `tbd run`
 
 Nothing here imports Qt, which is why it starts in a fraction of a second and
@@ -112,7 +113,9 @@ def cmd_status(args) -> int:
 
 def cmd_run(args) -> int:
     settings = _settings(args)
-    if args.no_autokill:
+    if getattr(args, "autokill", False):
+        settings["auto_kill"] = True
+    if getattr(args, "no_autokill", False):
         settings["auto_kill"] = False
 
     firewall = Firewall()
@@ -154,6 +157,10 @@ def cmd_run(args) -> int:
     host.start()
     guard.start()
     write("START", f"TBD {__version__} protecting this host. Ctrl-C to stop.")
+    write("MODE", "Detection only: a hit is reported, never killed. "
+                  "Add --autokill to let TBD quarantine what it catches."
+          if not settings.get("auto_kill")
+          else "Autokill on: a hit is quarantined as soon as it is confirmed.")
     if guard.source["kind"] == "unsupported":
         write("BRUTEFORCE", "Disabled: " + guard.source["reason"])
     caps = firewall.capabilities()
@@ -606,6 +613,97 @@ def cmd_doctor(args) -> int:
     return 1 if failures else 0
 
 
+def _bundle_source(args) -> bytes:
+    import urllib.request
+
+    if getattr(args, "url", ""):
+        request = urllib.request.Request(args.url, headers={
+            "User-Agent": "TBD/" + __version__,
+            "Accept": "application/octet-stream",
+        })
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    if not getattr(args, "source", ""):
+        raise ValueError("Give a bundle path, or --url for one on the network.")
+    return Path(args.source).read_bytes()
+
+
+def cmd_update(args) -> int:
+    from core import definitions
+
+    action = args.action or "status"
+    if action == "status":
+        state = definitions.status()
+        lines = [
+            f"installed : {'yes' if state['installed'] else 'no'}",
+            f"version   : {state.get('version') or '-'}",
+            f"built     : {state.get('built_at') or '-'}",
+            f"key pinned: {'yes' if state.get('key_pinned') else 'no'}",
+            f"previous  : {'available' if state.get('previous') else 'none'}",
+        ]
+        if state["counts"]:
+            lines.append("counts    : " + ", ".join(
+                f"{name}={value}" for name, value in state["counts"].items()))
+        _emit(state, args.json, lines)
+        return 0
+
+    if action == "rollback":
+        try:
+            result = definitions.rollback()
+        except definitions.BundleError as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 1
+        _emit(result, args.json, [f"Rolled back to {result['rolled_back_to']}."])
+        return 0
+
+    try:
+        raw = _bundle_source(args)
+    except Exception as exc:
+        print(f"Could not read the bundle: {exc}", file=sys.stderr)
+        return 2
+
+    if action == "check":
+        try:
+            bundle = definitions.read_bundle(raw)
+        except definitions.BundleError as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 1
+        counts = definitions.counts_from(bundle["files"])
+        payload = {
+            "verified": True,
+            "version": bundle["manifest"].get("version", ""),
+            "built_at": bundle["manifest"].get("built_at", ""),
+            "counts": counts,
+            "current": definitions.current_counts(),
+        }
+        lines = [
+            "signature: verified",
+            f"version  : {payload['version'] or '-'}",
+            "counts   : " + ", ".join(f"{k}={v}" for k, v in counts.items()),
+        ]
+        if payload["current"]:
+            lines.append("current  : " + ", ".join(
+                f"{k}={v}" for k, v in payload["current"].items()))
+        _emit(payload, args.json, lines)
+        return 0
+
+    if action == "apply":
+        try:
+            result = definitions.install(raw, force=bool(getattr(args, "force", False)))
+        except definitions.BundleError as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 1
+        lines = [
+            f"installed {result['version'] or result['installed']}",
+            "counts   : " + ", ".join(f"{k}={v}" for k, v in result["counts"].items()),
+        ]
+        _emit(result, args.json, lines)
+        return 0
+
+    print(f"Unknown update action: {action}", file=sys.stderr)
+    return 2
+
+
 def cmd_bench(args) -> int:
     from core import bench
 
@@ -652,8 +750,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="protect this host until stopped")
     run.add_argument("--log", help="append events to this file")
+    run.add_argument("--autokill", action="store_true",
+                     help="quarantine a confirmed hit instead of only reporting it")
     run.add_argument("--no-autokill", action="store_true",
-                     help="report only, never end a process")
+                     help="kept for compatibility; detection only is already the default")
     run.add_argument("--lightweight", action="store_true")
     run.add_argument("--log-max-bytes", dest="log_max_bytes", type=int, default=5000000,
                      help="rotate the log at this size (default 5 MB, 3 kept)")
@@ -718,6 +818,17 @@ def build_parser() -> argparse.ArgumentParser:
     panel.add_argument("action", nargs="?", default="status",
                        choices=["status", "start", "token"])
     panel.set_defaults(func=cmd_panel)
+
+    update = sub.add_parser("update", help="signed definition bundles")
+    update.add_argument("action", nargs="?", default="status",
+                        choices=["status", "check", "apply", "rollback"])
+    update.add_argument("source", nargs="?", default="",
+                        help="path to a bundle file")
+    update.add_argument("--url", default="", help="download the bundle from here")
+    update.add_argument("--force", action="store_true",
+                        help="install even if the bundle looks like a bad build")
+    update.add_argument("--json", action="store_true")
+    update.set_defaults(func=cmd_update)
 
     bench = sub.add_parser("bench", help="measure idle cost and scan speed")
     bench.add_argument("--seconds", type=float, default=5.0,

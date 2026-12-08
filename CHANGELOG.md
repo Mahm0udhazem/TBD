@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Detection only is the default everywhere. `tbd run` reports a hit and does
+  not kill or quarantine anything unless `--autokill` is passed, and the
+  startup banner says which mode is running. A heuristic false positive that
+  ends a production process on a server is worse than the threat it guessed at.
+  The Settings switch still opts in for the desktop app.
+
 Phase 0 of the capability plan: the ways the tool could mislead or hurt its host.
 
 ### Fixed

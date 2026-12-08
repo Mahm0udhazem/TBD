@@ -30,6 +30,14 @@ DEFAULT_SOURCES = (
     "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
     "https://urlhaus.abuse.ch/downloads/text/",
 )
+# abuse.ch JSON APIs. The Auth-Key goes in a header called "Auth-Key"; without
+# it ThreatFox and MalwareBazaar answer 401 and URLhaus answers 401 too.
+# URLhaus urls/recent is a GET; ThreatFox and MalwareBazaar take a JSON POST
+# (a POST to URLhaus answers 405 http_get_expected).
+ABUSE_URLHAUS = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
+ABUSE_THREATFOX = "https://threatfox-api.abuse.ch/api/v1/"
+ABUSE_MALWAREBAZAAR = "https://mb-api.abuse.ch/api/v1/"
+
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ENTRIES = 200_000
 DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,24}$")
@@ -61,6 +69,55 @@ def parse_feed(text: str) -> set:
             entries.add(token)
         if len(entries) >= MAX_ENTRIES:
             break
+    return entries
+
+
+def _normalise_ioc(ioc: str) -> str:
+    """Turn an IOC into something parse_feed already understands."""
+    text = (ioc or "").strip().lower()
+    if not text:
+        return ""
+    if text.startswith("http://") or text.startswith("https://"):
+        return text.split("/")[2].split(":")[0]
+    if ":" in text and text.count(":") == 1:
+        host = text.split(":")[0]
+        return host
+    return text
+
+
+def parse_urlhaus_json(payload: str) -> set:
+    import json as _json
+
+    data = _json.loads(payload)
+    entries = set()
+    for item in data.get("urls") or []:
+        host = _normalise_ioc(item.get("host") or item.get("url") or "")
+        if host:
+            entries.add(host)
+    return entries
+
+
+def parse_threatfox_json(payload: str) -> set:
+    import json as _json
+
+    data = _json.loads(payload)
+    entries = set()
+    for item in data.get("data") or []:
+        entry = _normalise_ioc(item.get("ioc") or "")
+        if entry and (_valid_ip(entry) or DOMAIN.match(entry)):
+            entries.add(entry)
+    return entries
+
+
+def parse_malwarebazaar_json(payload: str) -> set:
+    import json as _json
+
+    data = _json.loads(payload)
+    entries = set()
+    for item in data.get("data") or []:
+        digest = str(item.get("sha256_hash") or "").strip().lower()
+        if len(digest) == 64:
+            entries.add(digest)
     return entries
 
 
@@ -158,6 +215,16 @@ class Feeds:
             collected |= entries
             used.append(url)
 
+        if key:
+            api_entries, api_failures = self._fetch_abuse_api(key, timeout)
+            collected |= api_entries
+            failures.extend(api_failures)
+            if api_entries:
+                used.append("abuse.ch API")
+        else:
+            failures.append({"url": "abuse.ch API",
+                             "error": "no Auth-Key set (TBD_ABUSE_KEY or feeds.auth_key)"})
+
         failed_text = "; ".join(f"{item['url']}: {item['error']}" for item in failures)
         if not used:
             return False, "No source gave usable entries. " + failed_text, 0
@@ -173,6 +240,41 @@ class Feeds:
         if failures:
             return False, message + " Failed source(s): " + failed_text, len(collected)
         return ok, message, len(collected)
+
+    def _fetch_abuse_api(self, key: str, timeout: int) -> tuple:
+        """Pull the three abuse.ch JSON sources. Every failure is named."""
+        import json as _json
+        import urllib.error
+        import urllib.request
+
+        entries = set()
+        failures = []
+
+        def call(url, body=None):
+            data = _json.dumps(body).encode() if body is not None else None
+            headers = {"User-Agent": "TBD/2.1", "Auth-Key": key,
+                       "Accept": "application/json"}
+            if data is not None:
+                headers["Content-Type"] = "application/json"
+            request = urllib.request.Request(url, data=data, headers=headers)
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read(MAX_BYTES).decode("utf-8", "replace")
+
+        plan = (
+            ("urlhaus", ABUSE_URLHAUS, None, parse_urlhaus_json),
+            ("threatfox", ABUSE_THREATFOX,
+             {"query": "get_iocs", "days": 1}, parse_threatfox_json),
+            ("malwarebazaar", ABUSE_MALWAREBAZAAR,
+             {"query": "get_recent", "selector": "time"}, parse_malwarebazaar_json),
+        )
+        for name, url, body, parser in plan:
+            try:
+                entries |= parser(call(url, body))
+            except urllib.error.HTTPError as exc:
+                failures.append({"url": name, "error": f"HTTP {exc.code}"})
+            except Exception as exc:
+                failures.append({"url": name, "error": str(exc)})
+        return entries, failures
 
     def _fetch(self, url: str, timeout: int, auth_key: str = "") -> tuple:
         headers = {

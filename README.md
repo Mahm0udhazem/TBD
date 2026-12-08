@@ -83,7 +83,7 @@ or root rights. Without them TBD still runs, and says which parts are off.
 tbd doctor                        check this host before trusting it
 tbd bench [--gate]                idle RSS, idle CPU, scan MB/s
 tbd status                        what is running, what was blocked
-tbd run [--log FILE]              protect the host until stopped
+tbd run [--log FILE] [--autokill] protect the host until stopped
 tbd scan PATH [PATH ...]          static analysis, exit 1 on a malicious hit
                                   --exclude GLOB, --limit N
 tbd firewall status|rules         firewall state and TBD rules

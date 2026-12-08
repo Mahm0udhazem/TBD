@@ -26,7 +26,10 @@ DEFAULT_SETTINGS = {
     "profile": "desktop",
     "auto_start": True,
     "start_minimized": False,
-    "auto_kill": True,
+    # Detect-only is the default. One heuristic false positive used to be able
+    # to end a production process on a server; killing is now something the
+    # user asks for with --autokill or the switch in Settings.
+    "auto_kill": False,
     "per_process_firewall": True,
     "use_signatures": False,
     "sensitivity": "Normal",

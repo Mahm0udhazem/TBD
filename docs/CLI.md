@@ -69,13 +69,16 @@ source cannot quietly empty the blocklist.
 ## run
 
 ```
-sudo python TBD.py run [--log FILE] [--no-autokill] [--lightweight] [--log-max-bytes N]
+sudo python TBD.py run [--log FILE] [--autokill] [--lightweight] [--log-max-bytes N]
 ```
 
 Starts every shield, the brute-force guard, and (if enabled) Telegram alerts,
-then waits. `SIGTERM` and `SIGINT` stop it cleanly. `--no-autokill` keeps the
-detection and turns off process termination, which is the right setting for a
-first run on a machine you care about.
+then waits. `SIGTERM` and `SIGINT` stop it cleanly.
+
+Detection only is the default: a hit is reported and nothing is killed or
+quarantined. `--autokill` opts in, and the startup banner says which mode is
+running. On a server, a heuristic false positive that ends a process is worse
+than the malware it guessed at.
 
 `--log` rotates itself: at 5 MB by default it moves to `FILE.1`, shifts the
 older copies down, and keeps three of them, so a service that runs for months
