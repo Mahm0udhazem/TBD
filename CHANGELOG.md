@@ -82,6 +82,23 @@ the login path as well as the file path.
   extensions that can execute.
 - The network sentinel polls TCP only, at a configurable interval.
 
+- The scanner no longer reads an unbounded file into memory: anything above
+  64 MB is sampled, the result says `sampled: true`, and a hash of the sample is
+  reported instead of a hash that looks like it covers the whole file. Symbolic
+  links and anything that is not a regular file are refused, so a scan cannot be
+  walked into `/dev/zero` or outside the folder it was given.
+- Quarantine restore verifies the recovered bytes against the SHA-256 recorded
+  when the file was taken, refuses to write a damaged copy, and swaps the file
+  into place instead of writing over the target. The index is written
+  atomically, and a corrupt index is kept beside the vault rather than being
+  silently replaced with an empty one, which used to lose every entry.
+- System commands run with a 15 second timeout, so a wedged `ip` or `netsh` can
+  no longer hang a shield or a button in the interface.
+- The firewall command history is capped, so a service running for weeks does
+  not accumulate every command it ever issued.
+- The panel answers with an error page when host state cannot be read, instead
+  of dropping the connection with a traceback.
+
 ## [2.0.0] - 2026-11-30
 
 ### Changed

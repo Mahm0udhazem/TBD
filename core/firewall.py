@@ -120,6 +120,10 @@ class Runner:
 
     def run(self, command: list, timeout: int = 25) -> tuple[int, str]:
         self.history.append(list(command))
+        # A service that runs for weeks would otherwise keep every command it
+        # ever issued in memory.
+        if len(self.history) > 500:
+            del self.history[:100]
         if self.dry_run:
             return 0, ""
         try:

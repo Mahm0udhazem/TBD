@@ -88,7 +88,12 @@ class _Handler(BaseHTTPRequestHandler):
         if not token or not token_matches(path, token):
             self._send(404, "text/plain", "Not found.")
             return
-        state = panel.state_provider() if panel.state_provider else {}
+        try:
+            state = panel.state_provider() if panel.state_provider else {}
+        except Exception as exc:
+            self._send(500, "text/plain", "The panel could not read host state: "
+                       + type(exc).__name__)
+            return
         if path.endswith("/api"):
             self._send(200, "application/json", json.dumps(state, indent=2))
             return

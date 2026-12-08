@@ -10,6 +10,7 @@ what keeps the tool usable on a minimal server install.
 
 import hashlib
 import math
+import stat
 from pathlib import Path
 
 try:
@@ -86,16 +87,44 @@ class HeuristicScanner:
             entropy -= probability * math.log2(probability)
         return entropy
 
+    # A scan that reads a 4 GB image into memory on a 512 MB server is how the
+    # scanner becomes the outage. Files above this size are sampled instead.
+    MAX_SCAN_BYTES = 64 * 1024 * 1024
+
     @classmethod
-    def scan_file(cls, filepath: str, sensitivity: str = "Normal") -> dict:
+    def scan_file(cls, filepath: str, sensitivity: str = "Normal",
+                  max_bytes: int = None) -> dict:
         path = Path(filepath)
-        if not path.is_file():
-            return {"error": "Target file does not exist or is not readable."}
+        if path.is_symlink():
+            # Following a link lets a scan wander into /dev/zero or outside the
+            # folder the user pointed at, so the link itself is reported.
+            return {"error": "Refusing to scan a symbolic link.",
+                    "filepath": str(path)}
         try:
-            data = path.read_bytes()
+            info = path.stat()
+        except OSError:
+            return {"error": "Target file does not exist or is not readable.",
+                    "filepath": str(path)}
+        if not stat.S_ISREG(info.st_mode):
+            return {"error": "Not a regular file.", "filepath": str(path)}
+        limit = int(max_bytes or cls.MAX_SCAN_BYTES)
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(limit)
         except Exception as exc:
             return {"error": "Failed to read file: " + str(exc)}
-        return cls.scan_bytes(data, path.name, sensitivity, str(path.resolve()))
+        result = cls.scan_bytes(data, path.name, sensitivity, str(path.resolve()))
+        if info.st_size > len(data):
+            # Say that the analysis covers only the first slice, and do not
+            # present a hash of the slice as the hash of the file.
+            result.update({
+                "sampled": True,
+                "scanned_bytes": len(data),
+                "filesize_bytes": info.st_size,
+                "sha256": "",
+                "sample_sha256": hashlib.sha256(data).hexdigest(),
+            })
+        return result
 
     @classmethod
     def scan_bytes(cls, data: bytes, filename: str = "", sensitivity: str = "Normal",

@@ -16,11 +16,14 @@ def _run(command: list) -> tuple[bool, str]:
             command,
             capture_output=True,
             text=True,
+            timeout=15,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         return result.returncode == 0, (result.stderr or result.stdout or "").strip()
     except FileNotFoundError:
         return False, "Required system command is not available."
+    except subprocess.TimeoutExpired:
+        return False, "The system command did not answer within 15 seconds."
     except Exception as exc:
         return False, str(exc)
 

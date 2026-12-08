@@ -41,15 +41,33 @@ class QuarantineManager:
         cls._ensure_vault()
         try:
             with open(cls.METADATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            return {}
         except Exception:
+            # An unreadable index used to be replaced with {} on the next
+            # write, which lost every quarantined file at once. Keep the
+            # evidence beside it and start clean rather than overwrite it.
+            try:
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                cls.METADATA_FILE.replace(cls.METADATA_FILE.with_name(
+                    cls.METADATA_FILE.name + ".corrupt-" + stamp))
+            except Exception:
+                pass
             return {}
 
     @classmethod
     def _write_manifest(cls, manifest: dict):
         cls._ensure_vault()
-        with open(cls.METADATA_FILE, "w", encoding="utf-8") as f:
+        # Write beside the real file and swap it in, so a crash halfway through
+        # cannot leave a truncated index behind.
+        temp = cls.METADATA_FILE.with_name(cls.METADATA_FILE.name + ".tmp")
+        with open(temp, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, cls.METADATA_FILE)
 
     @classmethod
     def quarantine_file(cls, filepath: str, threat_name: str, detection_source: str = "Behavioral") -> tuple[bool, str]:
@@ -146,9 +164,19 @@ class QuarantineManager:
                 # XOR is symmetric, so legacy entries still restore cleanly.
                 original_bytes = bytes([b ^ cls.XOR_KEY for b in payload])
             
+            restored_hash = hashlib.sha256(original_bytes).hexdigest()
+            if restored_hash != target_hash:
+                return False, ("The vault copy does not match the hash recorded "
+                               "when it was quarantined. Refusing to write it "
+                               "back; the entry is kept.")
+
             orig_path.parent.mkdir(parents=True, exist_ok=True)
-            orig_path.write_bytes(original_bytes)
-            
+            # Write beside the target and swap in, so a failure part way
+            # through cannot leave a half file where the original was.
+            staged = orig_path.with_name(orig_path.name + ".tbd-restore")
+            staged.write_bytes(original_bytes)
+            os.replace(staged, orig_path)
+
             # Remove from vault and manifest
             vault_path.unlink(missing_ok=True)
             del manifest[target_hash]
