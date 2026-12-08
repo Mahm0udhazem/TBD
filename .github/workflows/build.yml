@@ -308,19 +308,37 @@ jobs:
     # !cancelled() rather than a plain condition: a dependent job is skipped
     # when a job it needs fails, so without this a macOS queue timeout would
     # silently suppress the release even though Windows and Linux were green.
-    if: ${{ !cancelled() && inputs.publish && needs.windows.result == 'success' && needs.linux.result == 'success' }}
+    # A tag is a deliberate act, so pushing one builds and publishes in a single
+    # run. Two runs on the same ref (a tag push plus a manual publish) doubled
+    # every job and starved the macOS queue, which then sat out its timeout and
+    # took the release down with it.
+    if: ${{ !cancelled() && (inputs.publish || startsWith(github.ref, 'refs/tags/v')) && needs.windows.result == 'success' && needs.linux.result == 'success' }}
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Refuse to publish without the Windows and Linux builds
+        shell: bash
+        run: |
+          for required in artifacts/windows artifacts/linux; do
+            if ! compgen -G "$required/*" > /dev/null; then
+              echo "::error::$required is empty; refusing to publish a release without it."
+              exit 1
+            fi
+          done
+          if ! compgen -G "artifacts/macos/*" > /dev/null; then
+            echo "::warning::No macOS build in this run, so the release goes out without a dmg."
+          fi
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
-          name: TBD ${{ inputs.release_tag }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: TBD ${{ env.RELEASE_TAG }}
           body: |
-            TBD ${{ inputs.release_tag }}
+            TBD ${{ env.RELEASE_TAG }}
 
             A fix for something 2.2.0 got wrong on Windows, plus one thing it
             wasted.
@@ -353,4 +371,7 @@ jobs:
             artifacts/windows/*
             artifacts/linux/*
             artifacts/macos/*
-          fail_on_unmatched_files: true
+          # A macOS runner that never arrived is a queue problem. The step above
+          # already refuses to publish without the two builds that matter, so a
+          # missing dmg is reported rather than turned into a red release.
+          fail_on_unmatched_files: false
