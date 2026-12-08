@@ -26,9 +26,12 @@ from pathlib import Path
 
 from core.settings_manager import SettingsManager
 
+# The URLhaus text export was removed from this list on purpose: since
+# 21 October 2026 it answers 410 Gone for everyone, and keeping a source that
+# can only ever fail makes every sync report a failure. URLhaus is read through
+# its API instead, below.
 DEFAULT_SOURCES = (
     "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
-    "https://urlhaus.abuse.ch/downloads/text/",
 )
 # abuse.ch JSON APIs. The Auth-Key goes in a header called "Auth-Key"; without
 # it ThreatFox and MalwareBazaar answer 401 and URLhaus answers 401 too.
