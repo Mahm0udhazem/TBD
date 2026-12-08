@@ -56,6 +56,7 @@ class Bridge(QObject):
     vpnChanged = Signal()
     toast = Signal(str, str)
     firstRunChanged = Signal()
+    startupChanged = Signal()
     themeChanged = Signal()
     pageChanged = Signal()
     pageRequested = Signal(str)
@@ -66,6 +67,8 @@ class Bridge(QObject):
         self.config = self.settings_manager.settings
         I18n.set_language(self.config.get("language", "en"))
 
+        self._starting = False
+        self._stopping = False
         self._queue = queue.Queue()
         self._first_run = not self.settings_manager.CONFIG_FILE.exists()
         self._logs = []
@@ -366,14 +369,46 @@ class Bridge(QObject):
     # ---------------------------------------------------------------- slots ---
     @Slot()
     def start(self):
-        self.host.start()
-        self.guard.start()
-        self._log("START", f"{len(self.host.shields)} shields started.")
-        self.statsChanged.emit()
-        self.shieldsChanged.emit()
+        """Start the shields without freezing the window.
+
+        Starting them touches the disk, and on Windows the registry, the
+        scheduled-task store and the per-process IO counters. All of that used
+        to run before the first frame was drawn, which is what made the app look
+        dead on a real machine for as long as those reads took. The window now
+        paints first and the shields come up behind it.
+        """
+        import threading
+
+        self._starting = True
+        self._log("START", "Starting shields...")
+        self.startupChanged.emit()
+        self._startup_thread = threading.Thread(
+            target=self._start_shields, daemon=True, name="TbdStartupThread")
+        self._startup_thread.start()
+
+    def _start_shields(self):
+        try:
+            self.host.start()
+            self.guard.start()
+            if self._stopping:  # quit pressed while the shields were coming up
+                self.host.stop()
+                return
+            self._log("START", f"{len(self.host.shields)} shields started.")
+        except Exception as exc:  # a failed shield must not take the window down
+            self._log("ERROR", f"Startup problem: {exc}")
+        finally:
+            self._starting = False
+            self.startupChanged.emit()
+            self.statsChanged.emit()
+            self.shieldsChanged.emit()
+
+    @Property(bool, notify=startupChanged)
+    def starting(self):
+        return self._starting
 
     @Slot()
     def stopAll(self):
+        self._stopping = True
         self.host.stop()
         self.guard.stop()
         self.telegram.stop()

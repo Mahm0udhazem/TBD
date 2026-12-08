@@ -86,8 +86,8 @@ Detection only is the default. A hit is reported and nothing is killed or quaran
 
 ## Numbers instead of adjectives
 
-- `python -m pytest tests -q`: 82 tests on the current main, about 1.4 s, no
-display, no root.
+- `python -m pytest tests -q`: 131 tests on the current main, about 14 s,
+no display, no root.
 - CI runs the suite on Python 3.10 and 3.12, then `tbd bench --gate` on every
   push. The build fails if idle RSS passes 64 MB, idle CPU passes 1%, or scan
   throughput drops under 30 MB/s.

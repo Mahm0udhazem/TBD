@@ -84,6 +84,72 @@ jobs:
             $iscc = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           }
           & $iscc installer\tbd_installer.iss
+      - name: Smoke test the installed app (must open and stay responsive)
+        shell: pwsh
+        run: |
+          # The bug this guards against: the app installed fine and then never
+          # answered, because everything it needed at startup ran before the
+          # first frame. A wizard that installs a frozen window is worse than no
+          # wizard, so the built installer is installed here and the real exe is
+          # launched and watched.
+          Start-Process -FilePath "dist\TBD_Setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $exe = @(
+            (Join-Path $env:ProgramFiles 'TBD\TBD.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'TBD\TBD.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) { throw "The installer did not leave TBD.exe where the wizard says it puts it." }
+          Write-Host "installed: $exe"
+
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $proc = Start-Process -FilePath $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "TBD exited with code $($proc.ExitCode) instead of opening a window." }
+            if ($proc.Responding) { break }
+          }
+          $proc.Refresh()
+          $firstAnswer = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+          if (-not $proc.Responding) {
+            throw "TBD was still not responding after 60 s. That is the frozen-window bug."
+          }
+          $cpuBefore = $proc.TotalProcessorTime.TotalSeconds
+          Write-Host "answered in ${firstAnswer}s, cpu so far $([math]::Round($cpuBefore,2))s"
+
+          # Responsive once is not enough: it has to stay responsive, and it has
+          # to stay light. 20 s is long enough for the startup work to finish.
+          Start-Sleep -Seconds 20
+          $proc.Refresh()
+          if ($proc.HasExited) { throw "TBD exited while idle." }
+          if (-not $proc.Responding) { throw "TBD stopped responding within 20 s of opening." }
+          $burned = $proc.TotalProcessorTime.TotalSeconds - $cpuBefore
+          $rss = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+          Write-Host "20 s later: responding, cpu used $([math]::Round($burned,2))s, rss ${rss} MB"
+          if ($burned -gt 12) { throw "TBD burned $([math]::Round($burned,1))s of CPU in 20 s of sitting still." }
+          if ($rss -gt 400) { throw "TBD held ${rss} MB at rest." }
+
+          $logs = Get-ChildItem -Path $env:LOCALAPPDATA, $env:APPDATA, (Join-Path $env:ProgramData 'TBD') -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Select-Object -First 3
+          foreach ($log in $logs) {
+            Write-Host "== $($log.FullName)"
+            Get-Content $log.FullName -Tail 20 | Write-Host
+            if (Select-String -Path $log.FullName -Pattern 'Could not load QML' -Quiet) {
+              throw "The interface failed to load: $($log.FullName)"
+            }
+          }
+
+          Stop-Process -Id $proc.Id -Force
+          $uninstaller = Join-Path $env:ProgramFiles 'TBD\unins000.exe'
+          if (Test-Path $uninstaller) {
+            Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+            Start-Sleep -Seconds 5
+            if (Test-Path $exe) { throw "The uninstaller left the program behind." }
+            Write-Host "uninstalled cleanly"
+          } else {
+            Write-Host "no uninstaller found at $uninstaller"
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows

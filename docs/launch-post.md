@@ -104,8 +104,8 @@ telemetry (GPL-3.0, Python)
 > abuse.ch Auth-Key since their file exports went behind one in October. All of
 > that is in the README's Limits section rather than in a footnote.
 >
-> Two things I measured instead of claiming: the suite is 82 tests that run in
-> about a second with no display and no root, and CI runs `tbd bench --gate` on
+> Two things I measured instead of claiming: the suite is 131 tests that run in
+> about fourteen seconds with no display and no root, and CI runs `tbd bench --gate` on
 > every push, failing the build at 64 MB RSS, 1% idle CPU or under 30 MB/s scan
 > throughput. On a single-core container it prints 22 MB, 0.0% and 55 MB/s.
 >

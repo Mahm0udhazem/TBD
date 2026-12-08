@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-08
+
+The first release a Windows user can actually run. Everything below 2.1.1 was
+written for a server and never checked on a desktop.
+
 ### Added
 - A phone companion: `tbd mobile` serves an installable app (PWA, the same
   code on Android and iOS) with host status, alerts while it is open, and two
@@ -29,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `tbd run` starts the app when `mobile.enabled` is set, so the phone shows
     the same state and the same log lines as the console.
 
+- The desktop app holds a single-instance lock: a second copy exits with a
+  message instead of starting a second set of shields on the same host and
+  racing the first one on the settings file.
+- `tbd doctor --bundle PATH` writes a support bundle with the diagnostics, the
+  platform, the log tail and the feed status, with every token, password and
+  key replaced by `[removed]` before it is written, so it is safe to send.
+
 ### Changed
 - Detection only is the default everywhere. `tbd run` reports a hit and does
   not kill or quarantine anything unless `--autokill` is passed, and the
@@ -39,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Phase 0 of the capability plan: the ways the tool could mislead or hurt its host.
 
 ### Fixed
+- The window no longer opens frozen. The shields used to be started
+  before the first frame was drawn, and on Windows that meant reading
+  the registry, the scheduled-task store and the per-process IO
+  counters with nothing on screen. They now start behind the window,
+  so the interface answers at once and a shield that fails shows up as
+  a line in Activity instead of a dead window.
 - `tbd feed sync` reports a failing source as a failure. It used to print
   "Cached 5 entries from 1 source(s)" and exit 0 while URLhaus, MalwareBazaar and
   ThreatFox answered HTTP 410 for want of an abuse.ch Auth-Key. The Auth-Key is
