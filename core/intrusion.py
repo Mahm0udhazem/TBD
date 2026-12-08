@@ -148,6 +148,15 @@ class BruteForceGuard:
         self._offset = 0
         self._last_check = 0.0
         self._seen_events = deque(maxlen=2048)
+        # A poll of a log file is one read; a poll of journalctl or wevtutil is
+        # a process spawn. Spending a spawn every five seconds on a desktop is
+        # real battery, so the cadence follows the cost. Five failures inside
+        # ten minutes is still caught with the slower windows.
+        self.poll_seconds = {
+            "file": 2.0,
+            "journalctl": 15.0,
+            "windows": 30.0,
+        }.get(self.source.get("kind"), 15.0)
         self._ipv6_noted = False
         self.errors = []
 
@@ -190,6 +199,7 @@ class BruteForceGuard:
             "running": self.is_running,
             "source": self.source,
             "threshold": self.threshold,
+            "poll_seconds": self.poll_seconds,
             "window_minutes": self.window_seconds // 60,
             "ban_minutes": self.ban_seconds // 60,
             "bans": bans,
@@ -224,7 +234,7 @@ class BruteForceGuard:
                 self._expire()
             except Exception as exc:
                 self.errors.append(str(exc))
-            self._stop.wait(5.0)
+            self._stop.wait(self.poll_seconds)
 
     def _prime(self):
         """Start reading at the current end of the log, not the beginning."""
@@ -264,12 +274,12 @@ class BruteForceGuard:
         return found
 
     def _read_journal(self) -> list:
-        import subprocess
+        from core import spawn
 
         command = ["journalctl", "-u", "ssh", "-u", "sshd", "--since", "-2min",
                    "--no-pager", "-o", "cat", "-n", "400"]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+            result = spawn.run(command, timeout=15)
         except Exception as exc:
             self.errors.append(str(exc))
             return []
@@ -282,12 +292,16 @@ class BruteForceGuard:
 
     def _read_windows(self) -> list:
         """Read recent 4625 events. The query window overlaps by design, so
-        events already counted are skipped by their timestamp and address."""
-        import subprocess
+        events already counted are skipped by their timestamp and address.
+
+        This spawns wevtutil, which loads .NET before it answers, so it is the
+        most expensive read the guard has and it is polled far less often than a
+        log file that costs one read().
+        """
+        from core import spawn
 
         try:
-            result = subprocess.run(list(SECURITY_COMMAND), capture_output=True,
-                                    text=True, timeout=20)
+            result = spawn.run(list(SECURITY_COMMAND), timeout=20)
         except Exception as exc:
             self.errors.append(str(exc))
             return []

@@ -986,7 +986,7 @@ def _tell_already_running() -> None:
     """
     message = "TBD is already running. Its window is in the taskbar."
     try:
-        import subprocess
+        from core import spawn
 
         if os.name == "nt":
             import ctypes
@@ -994,12 +994,12 @@ def _tell_already_running() -> None:
             ctypes.windll.user32.MessageBoxW(None, message, "TBD", 0x40)
             return
         if sys.platform == "darwin":
-            subprocess.run(
+            spawn.run(
                 ["osascript", "-e",
                  'display notification "%s" with title "TBD"' % message],
-                check=False, timeout=5)
+                timeout=5)
             return
-        subprocess.run(["notify-send", "TBD", message], check=False, timeout=5)
+        spawn.run(["notify-send", "TBD", message], timeout=5)
         return
     except Exception:
         pass

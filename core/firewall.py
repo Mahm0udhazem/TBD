@@ -132,13 +132,9 @@ class Runner:
         if self.dry_run:
             return 0, ""
         try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-            )
+            from core import spawn
+
+            result = spawn.run(command, timeout=timeout)
             output = (result.stdout or "") + (result.stderr or "")
             return result.returncode, output.strip()
         except FileNotFoundError:

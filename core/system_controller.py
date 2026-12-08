@@ -12,13 +12,9 @@ import psutil
 
 def _run(command: list) -> tuple[bool, str]:
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-        )
+        from core import spawn
+
+        result = spawn.run(command, timeout=15)
         return result.returncode == 0, (result.stderr or result.stdout or "").strip()
     except FileNotFoundError:
         return False, "Required system command is not available."

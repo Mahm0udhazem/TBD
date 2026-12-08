@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-08
+
+### Fixed
+- No external command shows a window any more. The brute-force guard read the
+  Windows security log by starting `wevtutil`, and a child process started
+  without `CREATE_NO_WINDOW` gets a console of its own: a `wevtutil.exe` window
+  opened in front of the app every five seconds. Every command now goes through
+  `core/spawn.py`, which sets `CREATE_NO_WINDOW` and `STARTF_USESHOWWINDOW` with
+  `SW_HIDE`, and a test fails if any module starts a process outside it. The one
+  exception is the elevation prompt, which is supposed to ask.
+- The guard polls at a cadence that matches what a poll costs: every 2 s for a
+  log file it can `read()`, every 15 s where a poll is a `journalctl` process,
+  and every 30 s for `wevtutil`, which loads .NET before it answers. It was
+  every 5 s everywhere, which on Windows was a process spawn every five seconds
+  for as long as the app ran. Five failures inside ten minutes is still caught
+  at the slower cadence, because that is the window the threshold is measured
+  over. `tbd status` and the interface report the real interval instead of
+  implying one.
+
+
 ## [2.2.0] - 2026-12-08
 
 The first release a Windows user can actually run. Everything below 2.1.1 was

@@ -20,8 +20,10 @@ CONFIG_DIR = Path("/etc/wireguard")
 
 
 def _run(command: list, timeout: int = 20) -> tuple:
+    from core import spawn
+
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        result = spawn.run(command, timeout=timeout)
         return result.returncode, ((result.stdout or "") + (result.stderr or "")).strip()
     except FileNotFoundError:
         return 127, "Command not available: " + command[0]

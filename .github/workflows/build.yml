@@ -159,29 +159,39 @@ jobs:
           if ($burned -gt 9) { throw "TBD burned $([math]::Round($burned,1))s of CPU in 20 s of sitting still." }
           if ($rss -gt 400) { throw "TBD held ${rss} MB at rest." }
 
-          # A PowerShell child is expected now and then: the firewall state is
-          # read in the background. One that sits there for seconds is the hang
-          # coming back, so watch the children instead of sampling once.
+          # Every child process, watched for a minute: one that owns a visible
+          # window is the console that appeared in front of the app on his
+          # machine, and a spawn every few seconds is a battery cost on a laptop.
           $seen = @{}
-          for ($i = 0; $i -lt 24; $i++) {
+          $windowed = @()
+          for ($i = 0; $i -lt 120; $i++) {
             Start-Sleep -Milliseconds 500
-            $kids = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($proc.Id)" -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -match '^(powershell|pwsh)(\.exe)?$' }
+            $kids = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($proc.Id)" -ErrorAction SilentlyContinue
             foreach ($kid in $kids) {
-              if (-not $seen.ContainsKey($kid.ProcessId)) { $seen[$kid.ProcessId] = (Get-Date) }
+              if (-not $seen.ContainsKey($kid.ProcessId)) {
+                $seen[$kid.ProcessId] = (Get-Date)
+                try {
+                  $gp = Get-Process -Id $kid.ProcessId -ErrorAction Stop
+                  if ($gp.MainWindowHandle -ne 0) { $windowed += "$($kid.Name) (pid $($kid.ProcessId))" }
+                } catch { }
+              }
             }
           }
+          $spawns = $seen.Count
           $longest = 0
           foreach ($key in @($seen.Keys)) {
             $life = ((Get-Date) - $seen[$key]).TotalSeconds
             if ($life -gt $longest) { $longest = $life }
           }
-          Write-Host "longest-lived PowerShell child: $([math]::Round($longest,1))s"
-          if ($longest -gt 8) {
-            throw "TBD kept a PowerShell child alive for $([math]::Round($longest,1))s. That is a blocking host read on the interface thread."
+          Write-Host "child spawns in 60 s: $spawns, longest-lived: $([math]::Round($longest,1))s"
+          if ($windowed.Count -gt 0) {
+            throw "A child of TBD showed a visible window: $($windowed -join ', '). Every external command must run with no window."
+          }
+          if ($spawns -gt 10) {
+            throw "TBD started $spawns child processes in a minute of sitting still. That is a process spawn every few seconds."
           }
           $proc.Refresh()
-          if (-not $proc.Responding) { throw "TBD stopped responding while the firewall state was being read." }
+          if (-not $proc.Responding) { throw "TBD stopped responding while its children were being watched." }
 
           Stop-Process -Id $proc.Id -Force
           $uninstaller = Join-Path $env:ProgramFiles 'TBD\unins000.exe'
@@ -312,76 +322,33 @@ jobs:
           body: |
             TBD ${{ inputs.release_tag }}
 
-            The first release built for a desktop as well as a server. 2.1.1
-            installed on Windows and then never answered; this one opens and
-            stays responsive, and the Windows build is installed and launched by
-            CI on every tag before anything is published.
+            A fix for something 2.2.0 got wrong on Windows, plus one thing it
+            wasted.
 
-            Fixed:
+            - No external command shows a window any more. The brute-force guard
+              read the Windows security log by starting `wevtutil`, and a child
+              started without `CREATE_NO_WINDOW` gets a console of its own, so a
+              `wevtutil.exe` window opened in front of the app every five
+              seconds. Every command now goes through one helper that sets
+              `CREATE_NO_WINDOW` and `STARTF_USESHOWWINDOW` with `SW_HIDE`, and a
+              test fails if any module starts a process outside it. The
+              elevation prompt is the one exception, because it is supposed to
+              ask.
+            - The guard polls at a cadence that matches what a poll costs: 2 s
+              for a log file it can read, 15 s where a poll is a `journalctl`
+              process, 30 s for `wevtutil`. It was 5 s everywhere, which on
+              Windows meant a process spawn every five seconds for as long as
+              the app ran.
 
-            - The window no longer opens frozen. The shields used to start before
-              the first frame was drawn, and on Windows that meant reading the
-              registry, the scheduled-task store and the per-process IO counters
-              with nothing on screen. They now start behind the window.
-            - The Network page and the process list no longer block the
-              interface. The firewall state was read with two PowerShell calls on
-              the interface thread every five seconds, and once per process row:
-              48% of wall clock blocked, worst tick 3.11 s, the Processes page
-              frozen for 3.02 s. Measured after the change: worst tick 102 ms,
-              still 102 ms with a deliberately slowed 2.5 s cold PowerShell.
-            - `is_private("")` returned `True`, so an empty address counted as
-              local. It now fails closed, and the private ranges are listed
-              explicitly instead of taken from `ipaddress.is_private`, which
-              counts documentation ranges such as `203.0.113.0/24` as private.
-            - The AppImage is built on Ubuntu 22.04 rather than 24.04, so it no
-              longer needs glibc 2.38 and no longer exits with `GLIBC_2.38 not
-              found` on Ubuntu 22.04 or Debian 12.
-            - `tbd feed sync` reports a failing source as a failure instead of
-              printing a count and exiting 0.
+            Windows CI now installs this build, launches it, and fails if any
+            child of the app owns a visible window, if more than ten child
+            processes start in a minute of sitting still, or if the app stops
+            answering. Everything else in 2.2.0 is unchanged.
 
-            Added:
-
-            - A phone app: the same installable PWA on Android and iOS, and it is
-              the whole panel, not a status page. Every desktop screen and every
-              host action is there, through the same Firewall, BruteForceGuard,
-              EngineHost, QuarantineManager, Feeds, WireGuard and SystemController
-              the desktop uses. Off by default. Pairing is a six-digit code shown
-              on the host, single use, valid for ten minutes, burned after five
-              wrong guesses. Nothing is readable without a paired device, remote
-              access is a second switch that also needs https, and every write is
-              logged on the host with the phone's label.
-            - The desktop app holds a single-instance lock and says so when a
-              second copy starts, instead of starting a second set of shields.
-            - `tbd doctor --bundle PATH` writes a support bundle with the
-              diagnostics and the log tail, every token, password and key
-              replaced with `[removed]` before it is written.
-            - `TBD --version-file PATH` lets a windowed build report the version
-              it actually carries, so a tag can no longer ship the wrong one.
-
-            Still true from earlier releases: detect only by default (auto-kill
-            only with `--autokill`), no licence, no trial, no account, nothing
-            phoned home.
-
-            Limits worth knowing:
-
-            - Windows and macOS firewall backends are covered by tests on the
-              generated commands only. CI installs the Windows build, launches it
-              and checks that it answers and stays responsive; it does not click
-              through the interface.
-            - The tray icon is not in this release.
-            - The Windows brute-force reader needs an elevated shell.
-            - IPv6 addresses are recognised and reported but not banned yet: the
-              firewall backends build IPv4 rules.
-            - The phone app answers private addresses only unless remote access is
-              switched on deliberately.
-            - This is a defensive tool for machines you own, not an antivirus
-              replacement. Try it in a VM first.
-
-            Assets:
-
-            - Windows: TBD_Setup.exe and a portable folder
-            - Linux: TBD-x86_64.AppImage
-            - macOS: TBD.dmg
+            Limits that still hold: the tray icon is not in this release, IPv6
+            addresses are reported but not banned, and the Windows and macOS
+            firewall backends are covered by tests on their generated commands
+            only.
           files: |
             artifacts/windows/*
             artifacts/linux/*
