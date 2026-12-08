@@ -170,3 +170,4 @@ tbd mobile revoke DEVICE_ID    forget one phone
 | The tunnel address answers 404 | Remote access is off, or the request was not https. Start with `tbd mobile start --remote`. |
 | The app will not install | Plain http. Use the tunnel or a certificate. |
 | The Block button is disabled | No firewall backend TBD can control on this host; run `tbd doctor`. |
+| `429` while pairing | Eight wrong codes from one address inside ten minutes. Wait, then run `tbd mobile pair` again. Through a tunnel every request shares one local address, so someone guessing at your address can hold that window shut; it cannot get in, and the code is still printed on the host. |

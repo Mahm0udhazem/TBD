@@ -862,7 +862,7 @@ padding:8px 0;border-bottom:1px solid #1a212c}
 APP_JS = """(function () {
   'use strict';
   var timer = null;
-  var lastAlert = Number(window.localStorage.getItem('tbd.lastAlert') || 0);
+  var lastAlert = window.localStorage.getItem('tbd.lastAlert') || '';
   var pairing = document.getElementById('pairing');
   var appBox = document.getElementById('app');
 
@@ -964,13 +964,16 @@ APP_JS = """(function () {
 
   function maybeNotify(events, state) {
     if (!events.length) { return; }
-    if (events.length <= lastAlert) { return; }
-    lastAlert = events.length;
-    window.localStorage.setItem('tbd.lastAlert', String(lastAlert));
+    // Compare the newest line, not how many lines there are: the host keeps
+    // fifteen, so a count stops changing the moment the list is full.
+    var newest = String(events[0]);
+    if (newest === lastAlert) { return; }
+    lastAlert = newest;
+    window.localStorage.setItem('tbd.lastAlert', newest);
     if (window.Notification && window.Notification.permission === 'granted' && document.hidden) {
       try {
         new window.Notification('TBD: ' + (state.status_text || 'alert'), {
-          body: events[0], icon: '/icon-192.png', tag: 'tbd-alert'
+          body: newest, icon: '/icon-192.png', tag: 'tbd-alert'
         });
       } catch (error) { /* a phone that refuses notifications is not an error */ }
     }
