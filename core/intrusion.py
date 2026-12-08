@@ -17,6 +17,7 @@ Security event log (event 4625, read with wevtutil). The Windows reader needs
 an elevated shell, which the guard reports instead of failing quietly.
 """
 
+import ipaddress
 import os
 import re
 import sys
@@ -40,25 +41,47 @@ SECURITY_COMMAND = ("wevtutil", "qe", "Security", "/q:" + SECURITY_XPATH,
                     "/f:text", "/c:200", "/rd:true")
 
 
+# Only these count as "this network". ipaddress.is_private is not used
+# directly: it means "not globally routable", which includes the documentation
+# ranges (203.0.113.0/24, 2001:db8::/32). Treating a documentation address as
+# local would let a test address, or a spoofed one, through the guard that
+# decides whether a request is answered at all.
+PRIVATE_NETWORKS = tuple(ipaddress.ip_network(text) for text in (
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "::1/128",
+    "fe80::/10",
+    "fc00::/7",
+))
+
+
 def is_private(address: str) -> bool:
-    if not address:
+    """True only for an address that parses and is loopback, link-local or on
+    a private network.
+
+    This decides whether a request may be answered at all, so an empty or
+    unparseable address is False. It used to be True, which was safe only
+    because every caller happened to reject an empty address first. A shared
+    guard must not depend on the discipline of the code that calls it.
+    """
+    text = str(address or "").strip()
+    if not text:
+        return False
+    if text.lower() == "localhost":
         return True
-    if ":" in address:
-        low = address.lower()
-        if low.startswith("::ffff:") and "." in low:
-            return is_private(low.split("::ffff:", 1)[1])
-        if low in ("::1", "::"):
+    if text.lower().startswith("::ffff:") and "." in text:
+        text = text.split(":", 3)[-1]
+    try:
+        target = ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    for network in PRIVATE_NETWORKS:
+        if network.version == target.version and target in network:
             return True
-        return low.startswith(("fe80:", "fc", "fd"))
-    if address.startswith(PRIVATE_PREFIXES):
-        return True
-    if address.startswith("172."):
-        try:
-            second = int(address.split(".")[1])
-        except (IndexError, ValueError):
-            return True
-        return 16 <= second <= 31
-    return address in ("::1", "localhost")
+    return False
 
 
 def parse_failure(line: str) -> str:

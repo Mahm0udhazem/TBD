@@ -45,7 +45,11 @@ def test_private_detection_covers_ipv6():
     assert not is_private("2001:db8::1")
     assert not is_private("203.0.113.9")
     assert is_private("10.1.2.3")
-    assert is_private("")
+    # Fail closed: an address that does not parse is not "this network".
+    assert not is_private("")
+    assert not is_private("not-an-address")
+    assert not is_private("172.junk.0.1")
+    assert not is_private(None)
 
 
 def test_ipv6_failure_is_reported_not_banned():
