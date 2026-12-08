@@ -29,6 +29,7 @@ from core.feeds import Feeds
 from core.firewall import Firewall, Runner, is_root
 from core.intrusion import BruteForceGuard, detect_log_source
 from core.quarantine import QuarantineManager
+from core.rotating_log import RotatingLog
 from core.settings_manager import SettingsManager
 from core.status import build_state
 from core.telegram import TelegramAlerter
@@ -116,7 +117,8 @@ def cmd_run(args) -> int:
     log_handle = None
     if args.log:
         try:
-            log_handle = open(args.log, "a", encoding="utf-8", buffering=1)
+            log_handle = RotatingLog(args.log,
+                                     max_bytes=getattr(args, "log_max_bytes", 5000000))
         except Exception as exc:
             print(f"Could not open the log file: {exc}", file=sys.stderr)
             return 2
@@ -152,6 +154,10 @@ def cmd_run(args) -> int:
     write("START", f"TBD {__version__} protecting this host. Ctrl-C to stop.")
     if guard.source["kind"] == "unsupported":
         write("BRUTEFORCE", "Disabled: " + guard.source["reason"])
+    caps = firewall.capabilities()
+    if not caps.get("available"):
+        write("FIREWALL", "No firewall backend on this host, so bans and "
+                          "per-program blocking are off. Run tbd doctor.")
 
     stopping = {"now": False}
 
@@ -574,6 +580,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--no-autokill", action="store_true",
                      help="report only, never end a process")
     run.add_argument("--lightweight", action="store_true")
+    run.add_argument("--log-max-bytes", dest="log_max_bytes", type=int, default=5000000,
+                     help="rotate the log at this size (default 5 MB, 3 kept)")
     run.set_defaults(func=cmd_run)
 
     scan = sub.add_parser("scan", help="static analysis of files or folders")

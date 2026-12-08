@@ -42,13 +42,22 @@ python TBD.py doctor --json | jq -e .ok
 ## run
 
 ```
-sudo python TBD.py run [--log FILE] [--no-autokill] [--lightweight]
+sudo python TBD.py run [--log FILE] [--no-autokill] [--lightweight] [--log-max-bytes N]
 ```
 
 Starts every shield, the brute-force guard, and (if enabled) Telegram alerts,
 then waits. `SIGTERM` and `SIGINT` stop it cleanly. `--no-autokill` keeps the
 detection and turns off process termination, which is the right setting for a
 first run on a machine you care about.
+
+`--log` rotates itself: at 5 MB by default it moves to `FILE.1`, shifts the
+older copies down, and keeps three of them, so a service that runs for months
+cannot fill the disk. `--log-max-bytes` changes the size.
+
+At startup it says out loud when the host cannot back the promise: no firewall
+backend means bans and per-program blocking are off, and an unreadable auth log
+means the brute-force guard is not running. `tbd doctor` lists the same facts
+without starting anything.
 
 Exit codes: `0` stopped cleanly, `2` the log file could not be opened.
 

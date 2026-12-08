@@ -41,6 +41,15 @@ SECURITY_COMMAND = ("wevtutil", "qe", "Security", "/q:" + SECURITY_XPATH,
 
 
 def is_private(address: str) -> bool:
+    if not address:
+        return True
+    if ":" in address:
+        low = address.lower()
+        if low.startswith("::ffff:") and "." in low:
+            return is_private(low.split("::ffff:", 1)[1])
+        if low in ("::1", "::"):
+            return True
+        return low.startswith(("fe80:", "fc", "fd"))
     if address.startswith(PRIVATE_PREFIXES):
         return True
     if address.startswith("172."):
@@ -139,6 +148,7 @@ class BruteForceGuard:
         self._offset = 0
         self._last_check = 0.0
         self._seen_events = deque(maxlen=2048)
+        self._ipv6_noted = False
         self.errors = []
 
     # -- public -------------------------------------------------------------
@@ -299,6 +309,16 @@ class BruteForceGuard:
 
     def _record(self, address: str):
         if not address or is_private(address):
+            return
+        if ":" in address:
+            # The firewall backends build IPv4 rules in this release. Saying so
+            # once is better than a rule that silently never applies.
+            if not self._ipv6_noted:
+                self._ipv6_noted = True
+                self.errors.append(
+                    "IPv6 addresses are not banned yet: the firewall backends "
+                    "build IPv4 rules only."
+                )
             return
         now = time.time()
         with self._lock:

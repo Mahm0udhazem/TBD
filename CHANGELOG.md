@@ -43,7 +43,15 @@ the login path as well as the file path.
 - The panel refuses any client that is not on a private address, compares its
   token in constant time, and sends `no-store` and `no-referrer` headers so the
   token in the path cannot leak through a referrer.
-- `tests/`: 55 pytest tests covering the firewall command builders, settings
+- `core/rotating_log.py`: `tbd run --log FILE` rotates at 5 MB and keeps three
+  copies, so a long-running service cannot fill the disk with its own log.
+- The brute-force guard recognises IPv6 private ranges (loopback, link-local,
+  unique-local and IPv4-mapped addresses) and says plainly that it cannot ban a
+  public IPv6 address yet, instead of handing an IPv6 string to an IPv4 rule
+  builder.
+- `tbd run` reports at startup when the host has no firewall backend, so the
+  service never looks protected while bans and blocking are off.
+- `tests/`: 60 pytest tests covering the firewall command builders, settings
   migration, the brute-force parser, the scanner, the blocklist cache, the panel
   token check, the Windows event parser, the panel address guard, the doctor
   command and the CLI.
