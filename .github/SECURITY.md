@@ -10,6 +10,19 @@ Use GitHub's private vulnerability reporting: open the **Security** tab of this
 repository and choose **Report a vulnerability**. That opens a private advisory
 only the maintainer can see.
 
+If the **Report a vulnerability** button is missing, the private route still
+works. Open an issue titled exactly:
+
+    security: private contact request
+
+with nothing else in it: no version, no reproduction, no component name, no
+detail of any kind. The maintainer replies with a private channel and closes the
+issue.
+
+Do not describe the problem in a public issue, a pull request or a discussion.
+A public write-up of a live weakness in a tool that runs with elevated rights
+puts every user of it at risk.
+
 Please include:
 
 - The version (`python TBD.py --version`) and the platform.
