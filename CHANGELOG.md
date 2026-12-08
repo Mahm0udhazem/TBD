@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A phone companion: `tbd mobile` serves an installable app (PWA, the same
+  code on Android and iOS) with host status, alerts while it is open, and two
+  actions, blocking an address and lifting a ban. It is off by default.
+  - Nothing behind it is readable without a paired device. Pairing is a six
+    digit code printed on the host, valid for ten minutes, single use, and
+    burned after five wrong guesses, rate limited per address. The device
+    token is kept as an `HttpOnly`, `SameSite=Strict` cookie and only its
+    SHA-256 hash reaches disk.
+  - Remote access through a tunnel is a second switch. A request carrying
+    forwarded headers is answered with the same 404 as an unknown path unless
+    `mobile.remote_enabled` is set and the request arrived over https, so a
+    leaked tunnel address reads nothing.
+  - A `POST` needs the app's own header and a matching `Origin`, so a page on
+    another site cannot make a paired phone block an address.
+  - The two actions need a firewall backend and root, the same as the CLI, and
+    the screen says so when they are unavailable. Nothing else can be changed
+    from the phone.
+  - There is no background push: a closed phone is reached by the Telegram
+    path that already exists, and the app says so instead of implying more.
+  - `tbd run` starts the app when `mobile.enabled` is set, so the phone shows
+    the same state and the same log lines as the console.
+
 ### Changed
 - Detection only is the default everywhere. `tbd run` reports a hit and does
   not kill or quarantine anything unless `--autokill` is passed, and the

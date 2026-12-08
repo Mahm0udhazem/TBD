@@ -63,6 +63,7 @@ Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
 | **Host isolation** | One action drops every network interface, another brings them back. |
 | **WireGuard** | Starts and stops tunnel configurations that already exist on the host. |
 | **Local web panel** | Read-only status page for a phone on the same network, token in the path, private addresses only. Off by default. |
+| **Phone app** | An installable app (PWA, Android and iOS) with the same status, alerts while it is open, and one-tap block and ban-lift behind a paired device. Remote access through a tunnel needs https and its own switch. Off by default. See [docs/MOBILE.md](docs/MOBILE.md). |
 | **Telegram alerts** | Optional, off by default, and the only feature that sends anything about this host off it. The blocklist sync is a download you start yourself. |
 
 Detection only is the default. A hit is reported and nothing is killed or quarantined unless you ask for it, with `--autokill` on `tbd run` or the switch in the desktop app. One heuristic false positive that ends a production process is worse than the threat it guessed at.
@@ -125,6 +126,7 @@ tbd canary plant|clean
 tbd feed sync|status              blocklist cache
 tbd vpn list|up|down
 tbd panel status|start|token
+tbd mobile status|start|pair|devices|revoke
 tbd service print                 a systemd unit
 ```
 
@@ -175,7 +177,9 @@ These are the honest edges of the design, not a disclaimer paragraph.
   event 4625, and the Windows and macOS firewall backends are covered by tests
   on their generated command lines only, never executed in CI.
 - **The panel is read-only** and answers private addresses only. It is a status
-  view for your phone, not a remote control.
+  view for your phone, not a remote control. The installable phone app is the
+  one that can block an address and lift a ban, and only for a phone paired on
+  the host.
 - **Not an antivirus replacement.** Run it in a VM first, on a machine you can
   rebuild.
 

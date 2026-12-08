@@ -171,6 +171,38 @@ python TBD.py panel start          run the read-only panel in the foreground
 
 The panel is read-only by design: a lost phone cannot turn a shield off.
 
+## mobile
+
+```
+python TBD.py mobile status [--json]
+python TBD.py mobile start [--remote]   run the phone app in the foreground
+python TBD.py mobile pair               print a one-time pairing code
+python TBD.py mobile devices [--json]   list paired phones
+python TBD.py mobile revoke DEVICE_ID   forget one phone
+```
+
+The installable app for a phone. It serves the same state as `status`, plus
+two actions: block an address, and lift a ban. Everything is behind a paired
+device: a 256-bit token kept as an `HttpOnly` cookie, of which only a SHA-256
+hash is written to `mobile_devices.json` with mode `0600`.
+
+Pairing is a six digit code printed on the host, valid for ten minutes, single
+use, burned after five wrong guesses, and rate limited per address.
+
+Remote access is a second switch. A request that arrives with a tunnel's
+forwarded headers is answered with the same 404 as an unknown path unless
+`mobile.remote_enabled` is set and the request came over https, so a tunnel
+address alone reads nothing. `--remote` turns that on for one run.
+
+The app is served over http on your network and over https when
+`mobile.tls_cert` and `mobile.tls_key` are set, or when a tunnel terminates
+TLS in front of it. Browsers only install a web app, and only register its
+offline cache, in a secure context, so plain http works as a page but does not
+install. Setup, the tunnel, and the threat model: [MOBILE.md](MOBILE.md).
+
+There is no background push. Alerts arrive while the app is open; a closed
+phone is reached by the Telegram alerts `tbd run` already sends.
+
 ## service
 
 ```
