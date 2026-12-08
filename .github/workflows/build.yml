@@ -1,6 +1,9 @@
 name: Build and release
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -176,33 +179,51 @@ jobs:
           body: |
             TBD ${{ inputs.release_tag }}
 
-            First major release. No demo or test material is included.
+            Server release. TBD now runs headless, controls the host firewall,
+            and defends the login path as well as the file path.
 
-            What is new:
-            - Responsive PySide6/QML interface that reflows for any screen size, with full RTL support.
-            - First-run setup wizard for language, theme, protection level, and canary folders.
-            - Rust native core for Shannon entropy, static PE analysis, behavioral scoring, and AES-GCM quarantine, with a pure-Python fallback.
-            - Live File Guard: offline real-time folder monitoring with automatic quarantine.
-            - Optional offline hash and YARA-style rules, disabled by default so signature-free detection stays primary.
-            - Optional per-process outbound firewall blocking.
-            - Lightweight, fast-starting builds for Windows, Linux, and macOS.
+            Added:
+            - Headless mode: status, run, scan, firewall, ban, quarantine,
+              canary, feed, vpn, panel and doctor, with no Qt import, plus a
+              systemd unit in packaging/.
+            - Firewall control with three backends: PowerShell NetSecurity on
+              Windows, iptables chains TBD-IN/TBD-OUT on Linux, and a tbd pf
+              anchor on macOS. TBD lists, adds and deletes only its own rules
+              and can print the exact command before running it.
+            - Brute-force guard: reads the authentication log (journalctl,
+              auth.log, secure, the macOS system log, and Security event 4625
+              on Windows), bans an address after repeated failures, expires the
+              ban, and never bans loopback or private ranges.
+            - tbd doctor: one command that says whether this host can actually
+              be protected, and exits 1 when it cannot.
+            - Optional Telegram alerts, WireGuard tunnel control, a blocklist
+              cache that keeps matching offline, and a read-only panel for a
+              phone on the same network.
+            - Rebuilt interface: working dark and light themes, a Network page
+              for firewall and bans, a process table with per-program blocking,
+              confirmations before anything destructive, and a layout that
+              reflows down to a 420 px window. Arabic and English.
 
-            Fixes:
-            - auto_kill, sensitivity, and canary-location settings are applied to the running engines.
-            - Quarantine records its manifest before removing the original file.
-            - Behavioral detection no longer skips all rules when a process property is denied.
-            - High-entropy non-PE files add to the risk score.
-            - Alerts reach the interface through a queue.
-            - TBD's own autostart entry is not reported as malware.
-            - Startup asks the OS for elevated privileges through the normal prompt.
+            Fixed:
+            - The theme setting was saved and ignored; it now applies.
+            - pefile is imported lazily, so a minimal install no longer fails
+              at import.
+            - The ransomware shield and the process table no longer read every
+              process's IO counters and command line on a tight timer.
+            - The live file guard reads a changed file once and only scans
+              types that can execute.
+
+            Limits worth knowing before you install:
+            - Windows and macOS firewall backends are covered by tests on their
+              generated commands only; they are not exercised in CI.
+            - The phone panel serves a private network only and is read-only.
+            - This is a defensive tool for your own machines, not an antivirus
+              replacement. Try it in a VM first and keep auto_kill off.
 
             Assets:
-            - Windows: TBD_Setup.exe (installer), TBD/TBD.exe (portable folder)
+            - Windows: TBD_Setup.exe and a portable folder
             - Linux: TBD-x86_64.AppImage
             - macOS: TBD.dmg
-
-            This is a research prototype, not a replacement for a real antivirus.
-            Test it in a VM and keep auto_kill off while you try it.
           files: |
             artifacts/windows/*
             artifacts/linux/*
