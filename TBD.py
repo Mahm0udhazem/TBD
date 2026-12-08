@@ -43,8 +43,36 @@ def has_display() -> bool:
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
+VERSION_FILE_FLAG = "--version-file"
+
+
+def write_version_file(argv: list) -> int:
+    """Answer "which version is this binary" for a windowed build.
+
+    The desktop build has no console, so `--version` prints into nothing. A
+    build or a support script can ask the binary itself instead of trusting the
+    tree it was built from, which is how 2.1.0 once shipped inside a v2.1.1 tag.
+    """
+    index = argv.index(VERSION_FILE_FLAG)
+    target = argv[index + 1] if index + 1 < len(argv) else ""
+    if not target:
+        print("TBD: --version-file needs a path.", file=sys.stderr)
+        return 2
+    from core.version import __version__
+
+    try:
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write(__version__ + "\n")
+    except OSError as exc:
+        print(f"TBD: could not write {target}: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if VERSION_FILE_FLAG in argv:
+        return write_version_file(argv)
     forced = "--cli" in argv
     if forced:
         argv = [item for item in argv if item != "--cli"]
