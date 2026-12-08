@@ -150,16 +150,6 @@ python TBD.py canary clean
 Plants or removes the decoy files in the configured folders. Useful to check
 permissions before you rely on the ransomware shield.
 
-## feed
-
-```
-python TBD.py feed status [--json]
-python TBD.py feed sync
-```
-
-Downloads a public blocklist (Abuse.ch Feodo Tracker and URLhaus by default),
-validates it, and writes a local cache. Matching afterwards works offline.
-
 ## vpn
 
 ```
@@ -192,3 +182,20 @@ sudo systemctl enable --now tbd
 The unit runs as root because the brute-force guard reads the authentication
 log and the firewall needs to write rules. Narrow it with `User=` if you only
 want the shields, and accept that bans will then fail.
+## update
+
+```
+python TBD.py update status [--json]
+python TBD.py update check BUNDLE | --url URL
+python TBD.py update apply BUNDLE | --url URL [--force]
+python TBD.py update rollback
+```
+
+Definition bundles are signed with Ed25519 and the signature is checked before
+anything is unpacked. `check` verifies a bundle and prints what it holds without
+installing it; `apply` stages it, refuses a build that drops more than half of
+any list, swaps `current` atomically and keeps `previous`; `rollback` swaps back.
+
+This build ships with no signing key pinned, so every install is refused with a
+message saying exactly that. That is deliberate: an unsigned definition set that
+looks authoritative is worse than the small built-in one.

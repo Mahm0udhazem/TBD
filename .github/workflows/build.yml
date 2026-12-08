@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
-        run: python -m pip install psutil pefile pytest
+        run: python -m pip install psutil pefile pytest cryptography
       - name: Run the suite
         run: python -m pytest tests -q
 
@@ -44,7 +44,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: python -m pip install psutil pefile
+        run: python -m pip install psutil pefile cryptography
       - name: Performance gate (RSS under 64 MB, idle CPU under 1%, scan over 30 MB/s)
         run: python TBD.py bench --gate --seconds 10
 
