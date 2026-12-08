@@ -80,6 +80,7 @@ or root rights. Without them TBD still runs, and says which parts are off.
 ## Headless commands
 
 ```
+tbd doctor                        check this host before trusting it
 tbd status                        what is running, what was blocked
 tbd run [--log FILE]              protect the host until stopped
 tbd scan PATH [PATH ...]          static analysis, exit 1 on a malicious hit

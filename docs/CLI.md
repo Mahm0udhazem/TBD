@@ -20,6 +20,25 @@ Privilege level, which shields are running, threats blocked, canary count,
 quarantined files and the firewall backend. This is the same payload the web
 panel serves.
 
+## doctor
+
+```
+python TBD.py doctor [--json]
+```
+
+Checks the things that decide whether TBD can protect this host: Python
+version, firewall backend, privilege level, the TBD rules already in place,
+the authentication log the brute-force guard reads, the quarantine vault, the
+settings schema, whether the panel port is free, free disk space, the
+WireGuard binary, and whether Telegram is configured.
+
+Every line says what it saw, not just pass or fail. Exit code is `1` when a
+check fails, which is what makes it usable from a provisioning script:
+
+```
+python TBD.py doctor --json | jq -e .ok
+```
+
 ## run
 
 ```

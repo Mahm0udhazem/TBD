@@ -32,9 +32,21 @@ the login path as well as the file path.
   off by default, token in the path, no action endpoints.
 - `core/status.py`: one description of host state, shared by the CLI, the panel
   and the interface.
-- `tests/`: 48 pytest tests covering the firewall command builders, settings
+- `TBD.py doctor`: one command that checks the Python version, firewall
+  backend, privileges, existing TBD rules, the auth log the guard reads, the
+  quarantine vault, the settings schema, the panel port, free disk space, the
+  WireGuard binary and Telegram. Exit code 1 when something blocking fails, so
+  a provisioning script can gate on it.
+- Windows brute-force support: `core/intrusion.py` reads Security event 4625
+  through `wevtutil`, skips events it has already counted, and reports a
+  missing elevation instead of failing quietly.
+- The panel refuses any client that is not on a private address, compares its
+  token in constant time, and sends `no-store` and `no-referrer` headers so the
+  token in the path cannot leak through a referrer.
+- `tests/`: 55 pytest tests covering the firewall command builders, settings
   migration, the brute-force parser, the scanner, the blocklist cache, the panel
-  token check and the CLI.
+  token check, the Windows event parser, the panel address guard, the doctor
+  command and the CLI.
 - `docs/CLI.md`, `docs/FIREWALL.md`, `scripts/capture_previews.py`.
 
 ### Changed

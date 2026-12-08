@@ -10,6 +10,7 @@
     tbd canary plant|clean
     tbd feed sync|status
     tbd vpn list|up|down
+    tbd doctor                      check this host before trusting it
     tbd service print               a systemd unit for `tbd run`
 
 Nothing here imports Qt, which is why it starts in a fraction of a second and
@@ -26,7 +27,7 @@ from pathlib import Path
 from core.engines import EngineHost
 from core.feeds import Feeds
 from core.firewall import Firewall, Runner, is_root
-from core.intrusion import BruteForceGuard
+from core.intrusion import BruteForceGuard, detect_log_source
 from core.quarantine import QuarantineManager
 from core.settings_manager import SettingsManager
 from core.status import build_state
@@ -441,6 +442,115 @@ def cmd_service(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    """Check the things that decide whether TBD can protect this host at all.
+
+    A wrong answer here is the difference between "running" and "protecting",
+    so every check reports what it saw, not just pass or fail.
+    """
+    import shutil
+    import socket
+
+    settings = _settings(args)
+    checks = []
+
+    def add(name: str, status: str, detail: str):
+        checks.append({"check": name, "status": status, "detail": detail})
+
+    if sys.version_info >= (3, 9):
+        add("python", "pass", sys.version.split()[0])
+    else:
+        add("python", "fail",
+            f"{sys.version.split()[0]}; TBD needs 3.9 or newer")
+
+    firewall = Firewall()
+    caps = firewall.capabilities()
+    if caps.get("available"):
+        add("firewall", "pass", f"{caps['backend']} backend")
+    else:
+        add("firewall", "fail",
+            "no backend on this host; per-program blocking and bans are off")
+
+    if is_root():
+        add("privileges", "pass", "elevated")
+    else:
+        add("privileges", "warn",
+            "not elevated: bans and firewall changes will be refused")
+
+    if not caps.get("available"):
+        add("tbd rules", "info", "skipped: this host has no backend to hold them")
+    else:
+        try:
+            state = firewall.state(refresh=True)
+            rules = state.get("rules", [])
+            add("tbd rules", "pass", f"{len(rules)} rule(s) in place")
+            if rules and not state.get("enabled"):
+                add("tbd filtering", "warn", "rules exist but filtering is off")
+            elif not rules:
+                add("tbd filtering", "info", "no rules yet; nothing is being filtered")
+        except Exception as exc:
+            add("tbd rules", "warn", f"could not read them: {exc}")
+
+    source = detect_log_source()
+    if source["kind"] == "unsupported":
+        add("auth log", "warn", source.get("reason") or "not readable")
+    else:
+        add("auth log", "pass", source.get("label") or source["kind"])
+
+    try:
+        items = QuarantineManager().get_all_quarantined()
+        add("quarantine", "pass", f"{len(items)} file(s) held")
+    except Exception as exc:
+        add("quarantine", "fail", f"vault unreadable: {exc}")
+
+    add("settings", "pass",
+        f"schema {settings.get('schema', '?')}, profile {settings.get('profile', '?')}")
+
+    port = int((settings.get("panel") or {}).get("port") or 8787)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", port))
+        add("panel port", "pass", f"{port} is free")
+    except OSError as exc:
+        add("panel port", "warn", f"{port} is in use: {exc}")
+
+    try:
+        free_gb = shutil.disk_usage(str(Path.home())).free / (1024 ** 3)
+        add("disk", "pass" if free_gb > 0.2 else "warn", f"{free_gb:.1f} GB free")
+    except Exception as exc:
+        add("disk", "warn", f"could not read free space: {exc}")
+
+    if shutil.which("wg"):
+        add("wireguard", "pass", "wg found")
+    else:
+        add("wireguard", "warn", "wg not installed; tunnel control stays off")
+
+    telegram = settings.get("telegram") or {}
+    if telegram.get("enabled") and telegram.get("token") and telegram.get("chat_id"):
+        add("telegram", "pass", "configured")
+    else:
+        add("telegram", "info", "not configured")
+
+    failures = [item for item in checks if item["status"] == "fail"]
+    payload = {
+        "ok": not failures,
+        "version": __version__,
+        "checks": checks,
+    }
+    lines = [f"TBD {__version__} doctor", ""]
+    for item in checks:
+        lines.append(f"  {item['status'].upper():5} {item['check']:<14} {item['detail']}")
+    lines.append("")
+    if failures:
+        lines.append(f"{len(failures)} blocking problem(s). Fix those before "
+                     f"trusting this host to TBD.")
+    else:
+        lines.append("Nothing blocking. Warnings above are limits, not faults.")
+    _emit(payload, args.json, lines)
+    return 1 if failures else 0
+
+
 # -------------------------------------------------------------------- entry ---
 
 def build_parser() -> argparse.ArgumentParser:
@@ -522,6 +632,11 @@ def build_parser() -> argparse.ArgumentParser:
     panel.add_argument("action", nargs="?", default="status",
                        choices=["status", "start", "token"])
     panel.set_defaults(func=cmd_panel)
+
+    doctor = sub.add_parser("doctor", help="check this host before trusting it")
+    doctor.add_argument("--json", action="store_true")
+    doctor.add_argument("--lightweight", action="store_true")
+    doctor.set_defaults(func=cmd_doctor)
 
     service = sub.add_parser("service", help="systemd unit for this host")
     service.add_argument("action", nargs="?", default="print", choices=["print"])

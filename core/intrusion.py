@@ -12,8 +12,9 @@ What it will not do
     - Read a log it has no permission for. It reports that instead.
 
 Supported log sources: journalctl (systemd), /var/log/auth.log (Debian),
-/var/log/secure (RHEL family) and the macOS system log. Windows security event
-4625 is not implemented in this release, and the interface says so.
+/var/log/secure (RHEL family), the macOS system log, and on Windows the
+Security event log (event 4625, read with wevtutil). The Windows reader needs
+an elevated shell, which the guard reports instead of failing quietly.
 """
 
 import os
@@ -33,6 +34,10 @@ FAILURE_PATTERNS = (
     re.compile(r"pam_unix\(.*\): authentication failure.*rhost=(\d{1,3}(?:\.\d{1,3}){3})"),
 )
 PRIVATE_PREFIXES = ("10.", "127.", "192.168.", "169.254.", "0.", "255.")
+SECURITY_XPATH = ("*[System[(EventID=4625) and "
+                  "TimeCreated[timediff(@SystemTime) <= 300000]]]")
+SECURITY_COMMAND = ("wevtutil", "qe", "Security", "/q:" + SECURITY_XPATH,
+                    "/f:text", "/c:200", "/rd:true")
 
 
 def is_private(address: str) -> bool:
@@ -56,14 +61,35 @@ def parse_failure(line: str) -> str:
     return ""
 
 
+def parse_security_text(text: str) -> list:
+    """Pull (time, address) pairs out of `wevtutil qe ... /f:text` output.
+
+    Each event is a block of "Key: value" lines. The source address sits on a
+    "Source Network Address:" line and is "-" when the logon had no network
+    source, which is not something to ban.
+    """
+    events = []
+    moment = ""
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Date:"):
+            moment = stripped.split(":", 1)[1].strip()
+            continue
+        if stripped.startswith("Source Network Address:"):
+            address = stripped.split(":", 1)[1].strip()
+            if IPV4.fullmatch(address):
+                events.append((moment, address))
+    return events
+
+
 def detect_log_source() -> dict:
     """Pick the authentication log this host actually has."""
     if os.name == "nt":
         return {
-            "kind": "unsupported",
+            "kind": "windows",
             "path": "",
-            "label": "Windows security log",
-            "reason": "Event 4625 reading is not implemented in this release.",
+            "label": "Windows security log (event 4625)",
+            "reason": "",
         }
     if sys.platform == "darwin":
         path = Path("/var/log/system.log")
@@ -112,6 +138,7 @@ class BruteForceGuard:
         self.source = detect_log_source()
         self._offset = 0
         self._last_check = 0.0
+        self._seen_events = deque(maxlen=2048)
         self.errors = []
 
     # -- public -------------------------------------------------------------
@@ -202,6 +229,8 @@ class BruteForceGuard:
             return self._read_file()
         if self.source["kind"] == "journalctl":
             return self._read_journal()
+        if self.source["kind"] == "windows":
+            return self._read_windows()
         return []
 
     def _read_file(self) -> list:
@@ -239,6 +268,33 @@ class BruteForceGuard:
             address = parse_failure(line)
             if address:
                 found.append(address)
+        return found
+
+    def _read_windows(self) -> list:
+        """Read recent 4625 events. The query window overlaps by design, so
+        events already counted are skipped by their timestamp and address."""
+        import subprocess
+
+        try:
+            result = subprocess.run(list(SECURITY_COMMAND), capture_output=True,
+                                    text=True, timeout=20)
+        except Exception as exc:
+            self.errors.append(str(exc))
+            return []
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip().splitlines()
+            self.errors.append(
+                "Reading the Security log needs an elevated shell"
+                + (": " + detail[0] if detail else "")
+            )
+            return []
+        found = []
+        for moment, address in parse_security_text(result.stdout or ""):
+            key = (moment, address)
+            if key in self._seen_events:
+                continue
+            self._seen_events.append(key)
+            found.append(address)
         return found
 
     def _record(self, address: str):

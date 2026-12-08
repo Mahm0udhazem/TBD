@@ -76,8 +76,10 @@ for that address. Bans expire after the configured number of minutes.
 It never bans loopback, RFC1918 addresses or link-local addresses: locking out
 the administrator's own network is worse than the attack it prevents.
 
-Windows security event 4625 is not read in this release. The interface reports
-that rather than pretending the guard is active there.
+On Windows the guard reads Security event 4625 through `wevtutil`, which needs
+an elevated shell. Without one it says so in the ban panel instead of sitting
+there looking active. Events already counted are skipped, so a repeated query
+does not inflate the count for the same failure.
 
 ## Checking a rule before you trust it
 

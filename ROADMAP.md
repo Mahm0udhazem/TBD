@@ -34,7 +34,8 @@ and the first item below is about lifting it.
 - Windows ARM64 build job.
 
 ### Platform gaps worth closing
-- Windows: read security event 4625 so the brute-force guard works there too.
+
+Done in 2.1: the Windows brute-force guard now reads event 4625.
 - macOS: write the pf anchor reference into `/etc/pf.conf` with consent, so the
   rules survive a reboot without a manual step.
 - Linux: `ip6tables` alongside the IPv4 chains.

@@ -10,6 +10,7 @@ documented rather than hidden.
 """
 
 import json
+import hmac
 import secrets
 import socket
 import threading
@@ -44,6 +45,33 @@ footer{padding:14px 16px;color:#5c6677;font-size:12px}
 """
 
 
+def token_matches(path: str, token: str) -> bool:
+    """Compare the token in constant time, and only against the two paths the
+    panel serves. The panel is read-only, but a timing oracle is free to avoid."""
+    for suffix in ("", "/api"):
+        expected = f"/{token}{suffix}"
+        if hmac.compare_digest(path.encode(), expected.encode()):
+            return True
+    return False
+
+
+def client_allowed(address: str) -> bool:
+    """The panel answers the machine itself and its own network. Anything
+    routable from the internet is refused even if the token leaks."""
+    if not address:
+        return False
+    if address in ("::1", "localhost"):
+        return True
+    if address.startswith("::ffff:"):
+        address = address[7:]
+    try:
+        from core.intrusion import is_private
+
+        return is_private(address)
+    except Exception:
+        return address.startswith(("127.", "10.", "192.168."))
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "TBD"
 
@@ -52,9 +80,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         panel = self.server.panel
+        if not client_allowed(self.client_address[0]):
+            self._send(404, "text/plain", "Not found.")
+            return
         token = panel.token
         path = self.path.split("?")[0].rstrip("/")
-        if not token or path not in (f"/{token}", f"/{token}/api"):
+        if not token or not token_matches(path, token):
             self._send(404, "text/plain", "Not found.")
             return
         state = panel.state_provider() if panel.state_provider else {}
@@ -68,6 +99,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(payload)
@@ -135,6 +169,10 @@ class Panel:
     def start(self) -> tuple:
         if self._server is not None:
             return True, "already running", self.url()
+        # Listen on every interface so the phone can reach the machine by any
+        # of its addresses, including loopback. client_allowed() turns away
+        # anything that is not on a private network, which is the part that
+        # keeps this off the public internet even if the port is forwarded.
         try:
             server = ThreadingHTTPServer(("0.0.0.0", self.port), _Handler)
         except OSError as exc:

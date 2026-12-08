@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 CLI_COMMANDS = {
-    "status", "run", "scan", "firewall", "ban", "quarantine", "canary",
+    "status", "doctor", "run", "scan", "firewall", "ban", "quarantine", "canary",
     "feed", "vpn", "panel", "service",
 }
 
@@ -49,6 +49,7 @@ def main(argv: list = None) -> int:
         print(
             "TBD: no display found, so the interface cannot start.\n"
             "Use the headless commands instead, for example:\n"
+            "  python TBD.py doctor\n"
             "  python TBD.py status\n"
             "  python TBD.py run --log /var/log/tbd.log\n",
             file=sys.stderr,
