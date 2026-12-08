@@ -148,7 +148,10 @@ class Runner:
 
 def detect_backend() -> str:
     forced = os.environ.get("TBD_FIREWALL_BACKEND", "").strip().lower()
-    if forced in ("powershell", "iptables", "pf"):
+    # "none" is an honest override: it says "act as if this host had no
+    # backend", which is what the tests and a demo run need on a machine that
+    # does have iptables installed.
+    if forced in ("powershell", "iptables", "pf", "none"):
         return forced
     if os.name == "nt":
         return "powershell"
