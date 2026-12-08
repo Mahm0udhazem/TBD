@@ -86,6 +86,13 @@ Detection only is the default. A hit is reported and nothing is killed or quaran
 
 ## Numbers instead of adjectives
 
+Which platforms a release carries is written at the top of every release note,
+because it changes. Windows and Linux are built and smoke-tested on every tag.
+macOS is built on tags too, but on the shared macOS runners it is best effort: a
+job that never gets a runner is a warning in the log rather than a red release,
+and that release goes out without a dmg instead of not going out at all. If a
+release you want has no macOS build, say so and it will be built again.
+
 - `python -m pytest tests -q`: 252 tests on the current main, about a minute,
 no display, no root.
 - CI runs the suite on Python 3.10 and 3.12, then `tbd bench --gate` on every

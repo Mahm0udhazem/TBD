@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A release note now opens with the platforms that release actually carries,
+  generated from the artifacts that were built, so a missing dmg reads as a
+  missing dmg instead of an omission. The notes themselves live in
+  `docs/release-notes.md` and change with the code, instead of being pasted into
+  the workflow and left to drift.
+- macOS is built on tags only and stays best effort: a job that never gets a
+  runner is a warning in the log, not a red release, and it is not re-run by
+  hand.
+- The Windows smoke test measures how long a child process lived between two
+  observations of it, so a process that starts late in the watch window can no
+  longer be reported as long-lived. It fails above 25 s, which is a host read
+  that never came back.
+
 ## [2.2.1] - 2026-12-08
 
 ### Fixed

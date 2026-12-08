@@ -162,33 +162,45 @@ jobs:
           # Every child process, watched for a minute: one that owns a visible
           # window is the console that appeared in front of the app on his
           # machine, and a spawn every few seconds is a battery cost on a laptop.
+          # Life is measured between two observations of the same live child, so
+          # a process that appears late in the window cannot be mistaken for a
+          # long-lived one. That mistake is why this number used to need a
+          # caveat every time it was reported.
           $seen = @{}
           $windowed = @()
           for ($i = 0; $i -lt 120; $i++) {
             Start-Sleep -Milliseconds 500
             $kids = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($proc.Id)" -ErrorAction SilentlyContinue
+            $now = Get-Date
             foreach ($kid in $kids) {
               if (-not $seen.ContainsKey($kid.ProcessId)) {
-                $seen[$kid.ProcessId] = (Get-Date)
+                $seen[$kid.ProcessId] = @{ First = $now; Last = $now; Name = $kid.Name }
                 try {
                   $gp = Get-Process -Id $kid.ProcessId -ErrorAction Stop
                   if ($gp.MainWindowHandle -ne 0) { $windowed += "$($kid.Name) (pid $($kid.ProcessId))" }
                 } catch { }
+              } else {
+                $seen[$kid.ProcessId].Last = $now
               }
             }
           }
           $spawns = $seen.Count
           $longest = 0
+          $longestName = ""
           foreach ($key in @($seen.Keys)) {
-            $life = ((Get-Date) - $seen[$key]).TotalSeconds
-            if ($life -gt $longest) { $longest = $life }
+            $entry = $seen[$key]
+            $life = ($entry.Last - $entry.First).TotalSeconds
+            if ($life -gt $longest) { $longest = $life; $longestName = $entry.Name }
           }
-          Write-Host "child spawns in 60 s: $spawns, longest-lived: $([math]::Round($longest,1))s"
+          Write-Host "child spawns in 60 s: $spawns, longest observed life: $([math]::Round($longest,1))s ($longestName)"
           if ($windowed.Count -gt 0) {
             throw "A child of TBD showed a visible window: $($windowed -join ', '). Every external command must run with no window."
           }
           if ($spawns -gt 10) {
             throw "TBD started $spawns child processes in a minute of sitting still. That is a process spawn every few seconds."
+          }
+          if ($longest -gt 25) {
+            throw "A child of TBD ($longestName) stayed alive for $([math]::Round($longest,1))s. That is a host read that never came back."
           }
           $proc.Refresh()
           if (-not $proc.Responding) { throw "TBD stopped responding while its children were being watched." }
@@ -273,6 +285,10 @@ jobs:
 
   macos:
     needs: [tests, bench]
+    # macOS runners are the scarce ones, so macOS is built on tags only and is
+    # best effort. A job that never gets a runner is a warning in the release
+    # log, not a red release and not something to re-run by hand three times.
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -320,6 +336,37 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Write the release notes with the platforms this release carries
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          platforms=()
+          if compgen -G "artifacts/windows/*" > /dev/null; then
+            platforms+=("Windows: TBD_Setup.exe and a portable folder")
+          else
+            platforms+=("Windows: no build in this release")
+          fi
+          if compgen -G "artifacts/linux/*" > /dev/null; then
+            platforms+=("Linux: TBD-x86_64.AppImage")
+          else
+            platforms+=("Linux: no build in this release")
+          fi
+          if compgen -G "artifacts/macos/*" > /dev/null; then
+            platforms+=("macOS: TBD.dmg")
+          else
+            platforms+=("macOS: no build in this release, the runner did not arrive; ask and it will be built again")
+          fi
+          {
+            echo "TBD ${RELEASE_TAG}"
+            echo
+            echo "This release carries:"
+            for item in "${platforms[@]}"; do echo "- ${item}"; done
+            echo
+            cat docs/release-notes.md
+          } > release-body.md
+          cat release-body.md
+
       - name: Refuse to publish without the Windows and Linux builds
         shell: bash
         run: |
@@ -337,36 +384,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: TBD ${{ env.RELEASE_TAG }}
-          body: |
-            TBD ${{ env.RELEASE_TAG }}
-
-            A fix for something 2.2.0 got wrong on Windows, plus one thing it
-            wasted.
-
-            - No external command shows a window any more. The brute-force guard
-              read the Windows security log by starting `wevtutil`, and a child
-              started without `CREATE_NO_WINDOW` gets a console of its own, so a
-              `wevtutil.exe` window opened in front of the app every five
-              seconds. Every command now goes through one helper that sets
-              `CREATE_NO_WINDOW` and `STARTF_USESHOWWINDOW` with `SW_HIDE`, and a
-              test fails if any module starts a process outside it. The
-              elevation prompt is the one exception, because it is supposed to
-              ask.
-            - The guard polls at a cadence that matches what a poll costs: 2 s
-              for a log file it can read, 15 s where a poll is a `journalctl`
-              process, 30 s for `wevtutil`. It was 5 s everywhere, which on
-              Windows meant a process spawn every five seconds for as long as
-              the app ran.
-
-            Windows CI now installs this build, launches it, and fails if any
-            child of the app owns a visible window, if more than ten child
-            processes start in a minute of sitting still, or if the app stops
-            answering. Everything else in 2.2.0 is unchanged.
-
-            Limits that still hold: the tray icon is not in this release, IPv6
-            addresses are reported but not banned, and the Windows and macOS
-            firewall backends are covered by tests on their generated commands
-            only.
+          body_path: release-body.md
           files: |
             artifacts/windows/*
             artifacts/linux/*
