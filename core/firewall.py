@@ -92,6 +92,11 @@ def _program_key(path: str) -> str:
     return text
 
 
+def program_key(path: str) -> str:
+    """The normalized form used to compare program paths across platforms."""
+    return _program_key(path)
+
+
 def _ps_quote(text: str) -> str:
     """Single-quote a value for PowerShell, escaping embedded quotes."""
     return "'" + str(text).replace("'", "''") + "'"
@@ -361,14 +366,26 @@ class Firewall:
             return False, "No TBD rule blocks that program.", []
         return True, "Rule removed.", removed
 
+    def blocked_programs(self) -> set:
+        """Programs with a block rule, as normalized keys.
+
+        One read of the cached state, so a caller that checks a whole process
+        table does not shell out once per process.
+        """
+        programs = set()
+        for rule in self.state().get("rules", []):
+            if rule.get("action") != "block":
+                continue
+            key = _program_key(rule.get("program"))
+            if key:
+                programs.add(key)
+        return programs
+
     def is_program_blocked(self, program: str) -> bool:
         target = _program_key(program)
         if not target:
             return False
-        return any(
-            rule.get("action") == "block" and _program_key(rule.get("program")) == target
-            for rule in self.state().get("rules", [])
-        )
+        return target in self.blocked_programs()
 
     # -- execution ----------------------------------------------------------
     def _execute(self, commands: list) -> tuple:

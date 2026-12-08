@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.firewall import (  # noqa: E402
-    Firewall, Runner, is_root, rule_id, valid_address, valid_port,
+    Firewall, Runner, is_root, program_key, rule_id, valid_address, valid_port,
 )
 
 
@@ -172,3 +172,41 @@ def test_root_check_is_skipped_for_a_dry_run(linux_firewall):
         pytest.skip("already root, nothing to prove")
     ok, _message, commands = linux_firewall.add_rule("block", "out", port="8080")
     assert ok and commands
+
+
+def test_blocked_programs_reads_the_state_once(monkeypatch):
+    """The process table asks about every process, so it must not re-read.
+
+    One state read per pass is the whole point: on Windows a state read is two
+    PowerShell processes, and doing that per row froze the interface.
+    """
+    import time
+
+    monkeypatch.setenv("TBD_FIREWALL_BACKEND", "none")
+    firewall = Firewall(Runner(dry_run=True))
+    firewall._state = {
+        "rules": [
+            {"action": "block", "program": "/usr/bin/curl"},
+            {"action": "allow", "program": "/usr/bin/wget"},
+            {"action": "block", "program": ""},
+        ]
+    }
+    firewall._state_at = time.monotonic()
+
+    reads = []
+    original = firewall.state
+
+    def counting_state(refresh: bool = False):
+        reads.append(refresh)
+        return original(refresh=refresh)
+
+    firewall.state = counting_state
+
+    blocked = firewall.blocked_programs()
+    assert len(reads) == 1
+    assert blocked == {program_key("/usr/bin/curl")}
+    assert firewall.is_program_blocked("/usr/bin/curl")
+    assert not firewall.is_program_blocked("/usr/bin/wget")
+    assert not firewall.is_program_blocked("")
+    # One read per call, never one per rule or one per process.
+    assert len(reads) == 3, reads

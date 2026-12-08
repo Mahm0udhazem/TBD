@@ -10,6 +10,7 @@ import os
 import queue
 import shutil
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +24,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from core.engines import EngineHost
 from core.feeds import Feeds
-from core.firewall import Firewall
+from core.firewall import Firewall, program_key
 from core.heuristic_scanner import HeuristicScanner
 from core.i18n import I18n
 from core.intrusion import BruteForceGuard
@@ -80,6 +81,8 @@ class Bridge(QObject):
         self._telemetry = {"cpu": 0.0, "ram": 0.0, "disk": 0.0}
         self._status = "protected"
         self._stopped_by_user = False
+        self._fw_busy = False
+        self._process_busy = False
 
         self.firewall = Firewall()
         self.guard = BruteForceGuard(
@@ -130,9 +133,15 @@ class Bridge(QObject):
 
         self._firewall_timer = QTimer(self)
         self._firewall_timer.timeout.connect(self.refreshNetwork)
-        self._firewall_timer.start(5000)
+        self._firewall_timer.start(15000)
 
         self.refreshQuarantine()
+
+        # The firewall and process tables are read on a worker thread, so the
+        # first read must not happen while this constructor is still running.
+        # Once the event loop is up it costs nothing: the result comes back
+        # through the drain timer like every other worker result.
+        QTimer.singleShot(0, self.refreshNetwork)
 
     # ---------------------------------------------------------------- text ---
     @Property(str, constant=True)
@@ -468,29 +477,46 @@ class Bridge(QObject):
 
     @Slot()
     def refreshProcesses(self):
-        if self._page != "processes":
+        """Build the process table off the interface thread.
+
+        The table is a system-wide walk with a per-process rule lookup, so it
+        takes long enough to be visible as a freeze when it runs on the
+        interface thread. The blocked set is read once per pass instead of
+        once per process, which is what made the page shell out repeatedly.
+        """
+        if self._page != "processes" or self._process_busy:
             return
-        rows = []
-        try:
-            for process in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"]):
-                try:
-                    score, _reasons = self.host.evaluate_process(process, quick=True)
-                    info = process.info
-                    rows.append({
-                        "pid": info.get("pid", 0),
-                        "name": info.get("name", "") or "",
-                        "cpu": round(info.get("cpu_percent") or 0.0, 1),
-                        "mem": round(info.get("memory_percent") or 0.0, 1),
-                        "score": int(score),
-                        "blocked": self.firewall.is_program_blocked(_exe(process)),
-                    })
-                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                    continue
-        except Exception:
-            pass
-        rows.sort(key=lambda item: (-item["score"], -item["cpu"]))
-        self._processes = rows[:120]
-        self.processesChanged.emit()
+        self._process_busy = True
+
+        def worker():
+            rows = []
+            try:
+                blocked = self.firewall.blocked_programs()
+            except Exception:
+                blocked = set()
+            try:
+                for process in psutil.process_iter(
+                    ["pid", "name", "cpu_percent", "memory_percent"]
+                ):
+                    try:
+                        score, _reasons = self.host.evaluate_process(process, quick=True)
+                        info = process.info
+                        rows.append({
+                            "pid": info.get("pid", 0),
+                            "name": info.get("name", "") or "",
+                            "cpu": round(info.get("cpu_percent") or 0.0, 1),
+                            "mem": round(info.get("memory_percent") or 0.0, 1),
+                            "score": int(score),
+                            "blocked": program_key(_exe(process)) in blocked,
+                        })
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                        continue
+            except Exception:
+                pass
+            rows.sort(key=lambda item: (-item["score"], -item["cpu"]))
+            self._queue.put(("processes", rows[:120]))
+
+        threading.Thread(target=worker, daemon=True, name="TBD-ProcessTable").start()
 
     @Slot(int)
     def terminateProcess(self, pid):
@@ -605,13 +631,25 @@ class Bridge(QObject):
     # ------------------------------------------------------------- network ---
     @Slot()
     def refreshNetwork(self):
-        if self._page not in ("network", "overview"):
+        """Read the host firewall without touching the interface thread.
+
+        On Windows one state read is two PowerShell processes, each of which
+        loads the NetSecurity module before it answers. Run here, that froze
+        the window for seconds on every refresh; a frozen window is what a
+        user sees as "Not Responding".
+        """
+        if self._page not in ("network", "overview") or self._fw_busy:
             return
-        try:
-            self._firewall_state = self.firewall.state(refresh=True)
-        except Exception as exc:
-            self._firewall_state = {"rules": [], "detail": str(exc), "backend": "none"}
-        self.firewallChanged.emit()
+        self._fw_busy = True
+
+        def worker():
+            try:
+                state = self.firewall.state(refresh=True)
+            except Exception as exc:
+                state = {"rules": [], "detail": str(exc), "backend": "none"}
+            self._queue.put(("firewall", state))
+
+        threading.Thread(target=worker, daemon=True, name="TBD-FirewallState").start()
 
     @Slot()
     def refreshBans(self):
@@ -852,6 +890,14 @@ class Bridge(QObject):
                 self._feed_status = self.feeds.status()
                 self.toast("OK" if ok else "ERROR", message)
                 self.settingsChanged.emit()
+            elif kind == "firewall":
+                self._firewall_state = payload
+                self._fw_busy = False
+                self.firewallChanged.emit()
+            elif kind == "processes":
+                self._processes = payload
+                self._process_busy = False
+                self.processesChanged.emit()
         if drained:
             self.statsChanged.emit()
             self.bansChanged.emit()
