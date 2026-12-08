@@ -1,0 +1,136 @@
+# Headless commands
+
+`TBD.py` with a subcommand runs without importing Qt. That is what makes TBD
+usable on a server and quick to start on a weak machine.
+
+```
+python TBD.py <command> [options]
+python TBD.py --cli <command>       same thing, spelled out
+```
+
+Every command accepts `--json` where the output has structure.
+
+## status
+
+```
+python TBD.py status [--json]
+```
+
+Privilege level, which shields are running, threats blocked, canary count,
+quarantined files and the firewall backend. This is the same payload the web
+panel serves.
+
+## run
+
+```
+sudo python TBD.py run [--log FILE] [--no-autokill] [--lightweight]
+```
+
+Starts every shield, the brute-force guard, and (if enabled) Telegram alerts,
+then waits. `SIGTERM` and `SIGINT` stop it cleanly. `--no-autokill` keeps the
+detection and turns off process termination, which is the right setting for a
+first run on a machine you care about.
+
+Exit codes: `0` stopped cleanly, `2` the log file could not be opened.
+
+## scan
+
+```
+python TBD.py scan FILE [FILE ...] [--json] [--limit N]
+```
+
+Static analysis of files or folders. Exit code `1` if any file came back
+`MALICIOUS`, which makes it usable in a shell pipeline.
+
+## firewall
+
+```
+python TBD.py firewall status
+python TBD.py firewall rules
+python TBD.py firewall add --action block --direction in \
+    --port 22 --protocol tcp --address 1.2.3.4 --label "ssh ban" [--dry-run]
+python TBD.py firewall delete --id abc1234567
+python TBD.py firewall on|off
+python TBD.py firewall block --program /usr/bin/curl      # Windows only
+python TBD.py firewall unblock --program /usr/bin/curl
+```
+
+`--dry-run` prints the command line without executing it. It also skips the
+root check, so you can see exactly what would run before you allow it.
+
+TBD refuses rules it cannot express honestly: an allow rule on a default-allow
+firewall, or a per-program rule on Linux. The message says why.
+
+## ban
+
+```
+python TBD.py ban list [--json]
+python TBD.py ban unban 45.9.1.2
+```
+
+Bans are created by the brute-force guard, which reads the authentication log.
+They are ordinary TBD firewall rules with an id, so they also appear under
+`firewall rules` and in the interface.
+
+## quarantine
+
+```
+python TBD.py quarantine list [--json]
+python TBD.py quarantine restore <id>
+python TBD.py quarantine delete <id>
+```
+
+`restore` puts the file back at the path recorded when it was quarantined.
+
+## canary
+
+```
+python TBD.py canary plant
+python TBD.py canary clean
+```
+
+Plants or removes the decoy files in the configured folders. Useful to check
+permissions before you rely on the ransomware shield.
+
+## feed
+
+```
+python TBD.py feed status [--json]
+python TBD.py feed sync
+```
+
+Downloads a public blocklist (Abuse.ch Feodo Tracker and URLhaus by default),
+validates it, and writes a local cache. Matching afterwards works offline.
+
+## vpn
+
+```
+python TBD.py vpn list [--json]
+sudo python TBD.py vpn up wg0
+sudo python TBD.py vpn down wg0
+```
+
+Only configurations already present in `/etc/wireguard/*.conf`. TBD does not
+create keys, peers or a server.
+
+## panel
+
+```
+python TBD.py panel status
+python TBD.py panel token          print a fresh access token
+python TBD.py panel start          run the read-only panel in the foreground
+```
+
+The panel is read-only by design: a lost phone cannot turn a shield off.
+
+## service
+
+```
+python TBD.py service print | sudo tee /etc/systemd/system/tbd.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now tbd
+```
+
+The unit runs as root because the brute-force guard reads the authentication
+log and the firewall needs to write rules. Narrow it with `User=` if you only
+want the shields, and accept that bans will then fail.

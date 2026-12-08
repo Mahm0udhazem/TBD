@@ -1,7 +1,9 @@
-"""Offline signature engine.
+"""Offline signature and blocklist matching.
 
-Signatures are a local JSON file. Nothing here contacts the network. The Rust
-core does the heavy directory walk and hashing when it is available.
+Signatures are local: a JSON file of hashes and ASCII patterns plus a small
+YARA-style rule file. Nothing here contacts the network. A downloaded
+blocklist is treated exactly the same way once it is cached locally; see
+core/feeds.py for the download step.
 """
 
 import hashlib
@@ -17,6 +19,7 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SIGNATURES = BASE_DIR / "assets" / "signatures.json"
 DEFAULT_RULES = BASE_DIR / "assets" / "rules.yar"
+MAX_SCAN_BYTES = 32 * 1024 * 1024
 
 
 def load_signatures(path=None) -> dict:
@@ -34,37 +37,46 @@ def load_signatures(path=None) -> dict:
         return {"hashes": [], "patterns": [], "rules": ""}
 
 
-def check_file(path, signatures=None) -> dict:
-    """Check one file against hashes, patterns and local YARA-style rules."""
+def check_bytes(data: bytes, signatures: dict = None) -> dict:
+    """Match one buffer against hashes, patterns and local rules."""
     signatures = signatures or load_signatures()
-    data = Path(path).read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     findings = []
     score = 0
 
-    if digest in signatures.get("hashes", []):
+    if digest in signatures.get("hashes", ()):
         score += 90
-        findings.append(f"Known malicious SHA-256: {digest}")
+        findings.append("Known malicious SHA-256: " + digest)
+
     lower = data.lower()
-    for pattern in signatures.get("patterns", []):
-        if pattern.encode("utf-8", "ignore") in lower:
+    for pattern in signatures.get("patterns", ()):
+        needle = pattern.encode("utf-8", "ignore")
+        if needle and needle in lower:
             score += 40
-            findings.append(f"Signature pattern matched: {pattern}")
+            findings.append("Signature pattern matched: " + pattern)
+
     if tbd_core is not None and signatures.get("rules"):
         try:
-            rules = json.loads(tbd_core.match_rules(data, signatures["rules"]))
-            for rule in rules:
+            matched = json.loads(tbd_core.match_rules(data, signatures["rules"]))
+            for rule in matched:
                 score += 60
-                findings.append(
-                    f"YARA rule matched: {rule.get('name', '?')} "
-                    f"({', '.join(rule.get('matched_strings', []))})"
-                )
+                strings = ", ".join(rule.get("matched_strings", []))
+                findings.append(f"Rule matched: {rule.get('name', '?')} ({strings})")
         except Exception:
             pass
     return {"sha256": digest, "findings": findings, "score": min(score, 100)}
 
 
-def scan_path(path, signatures=None) -> dict:
+def check_file(path, signatures: dict = None) -> dict:
+    """Check one file. Reads the bytes once and hands them to check_bytes."""
+    try:
+        data = Path(path).read_bytes()
+    except Exception as exc:
+        return {"sha256": "", "findings": [f"Unreadable: {exc}"], "score": 0}
+    return check_bytes(data, signatures)
+
+
+def scan_path(path, signatures: dict = None) -> dict:
     signatures = signatures or load_signatures()
     if tbd_core is not None:
         try:
@@ -74,15 +86,12 @@ def scan_path(path, signatures=None) -> dict:
     return _scan_python(path, signatures)
 
 
-def scan_user_folders(signatures=None) -> dict:
-    """Quick offline scan of the folders that matter most."""
+def scan_user_folders(signatures: dict = None) -> dict:
+    """Quick pass over the folders that matter on a workstation."""
     signatures = signatures or load_signatures()
     results = {"scanned": 0, "threats": 0, "results": []}
-    folders = [
-        Path.home() / name
-        for name in ("Desktop", "Documents", "Downloads")
-    ]
-    for folder in folders:
+    for name in ("Desktop", "Documents", "Downloads"):
+        folder = Path.home() / name
         if not folder.exists():
             continue
         report = scan_path(folder, signatures)
@@ -95,8 +104,8 @@ def scan_user_folders(signatures=None) -> dict:
 
 
 def _scan_python(path, signatures) -> dict:
-    hashes = set(signatures.get("hashes", []))
-    patterns = [p.lower() for p in signatures.get("patterns", [])]
+    hashes = set(signatures.get("hashes", ()))
+    patterns = [item.lower() for item in signatures.get("patterns", ())]
     scanned = 0
     threats = 0
     findings_all = []
@@ -104,23 +113,24 @@ def _scan_python(path, signatures) -> dict:
         for name in files:
             file_path = Path(root) / name
             try:
+                if file_path.stat().st_size > MAX_SCAN_BYTES:
+                    continue
                 data = file_path.read_bytes()
             except Exception:
                 continue
             scanned += 1
-            if len(data) > 32 * 1024 * 1024:
-                continue
             digest = hashlib.sha256(data).hexdigest()
             lower = data.lower()
             findings = []
             score = 0
             if digest in hashes:
                 score += 90
-                findings.append(f"Known malicious SHA-256: {digest}")
+                findings.append("Known malicious SHA-256: " + digest)
             for pattern in patterns:
-                if pattern.encode("utf-8", "ignore") in lower:
+                needle = pattern.encode("utf-8", "ignore")
+                if needle and needle in lower:
                     score += 40
-                    findings.append(f"Signature pattern matched: {pattern}")
+                    findings.append("Signature pattern matched: " + pattern)
             if findings:
                 threats += 1
                 findings_all.append({

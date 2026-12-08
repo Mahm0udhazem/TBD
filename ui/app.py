@@ -1,45 +1,64 @@
-"""PySide6 / QML frontend for TBD.
+"""Qt bridge between the Python engines and the QML interface.
 
-All detection engines stay in Python. QML handles layout so the same interface
-scales from a phone-sized window to a large desktop monitor.
+Threads never touch interface state. Shield callbacks and worker results are
+pushed onto a queue, and a timer on the main thread drains it, so a shield
+firing at the wrong moment cannot corrupt a model or crash the view.
 """
 
 import json
 import os
+import queue
+import shutil
 import sys
-import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
-# Use the lightweight Qt Quick Controls style. Other styles are not bundled.
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
+import psutil
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
-from core.behavioral_engine import BehavioralEngine
+from core.engines import EngineHost
+from core.feeds import Feeds
+from core.firewall import Firewall
 from core.heuristic_scanner import HeuristicScanner
-from core.i18n import I18n, STRINGS
-from core.live_watch import LiveWatch
-from core.network_sentinel import NetworkSentinel
-from core.persistence_guard import PersistenceGuard
+from core.i18n import I18n
+from core.intrusion import BruteForceGuard
+from core.panel import Panel
 from core.quarantine import QuarantineManager
-from core.ransomware_shield import RansomwareShield
 from core.settings_manager import SettingsManager
+from core.status import build_state
 from core.system_controller import SystemController
+from core.telegram import TelegramAlerter
+from core.version import __version__
+from core.wireguard import WireGuard
+
+SHIELD_KEYS = ("behavioral", "ransomware", "network", "persistence", "live")
+MAX_LOGS = 500
+THEMES = ("dark", "light", "system")
 
 
 class Bridge(QObject):
-    alert = Signal(str, str)
-    logAdded = Signal(str, str)
+    changed = Signal()
+    stringsChanged = Signal()
+    settingsChanged = Signal()
     statsChanged = Signal()
+    shieldsChanged = Signal()
+    logsChanged = Signal()
     processesChanged = Signal()
     quarantineChanged = Signal()
     scanChanged = Signal()
-    settingsChanged = Signal()
-    statusChanged = Signal()
+    firewallChanged = Signal()
+    bansChanged = Signal()
+    vpnChanged = Signal()
+    toast = Signal(str, str)
     firstRunChanged = Signal()
+    themeChanged = Signal()
+    pageChanged = Signal()
+    pageRequested = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -47,122 +66,179 @@ class Bridge(QObject):
         self.config = self.settings_manager.settings
         I18n.set_language(self.config.get("language", "en"))
 
+        self._queue = queue.Queue()
         self._first_run = not self.settings_manager.CONFIG_FILE.exists()
-        self._threats = 0
         self._logs = []
         self._processes = []
         self._quarantine = []
-        self._scan_result = {}
-        self._verdict_text = self._text("scan_ready", "READY TO SCAN")
-        self._verdict_color = "#9099ad"
-        self._status_text = self._text("status_secure", "PROTECTION ACTIVE")
-        self._status_color = "#51cf66"
+        self._page = "overview"
+        self._scan = {}
+        self._scanning = False
+        self._telemetry = {"cpu": 0.0, "ram": 0.0, "disk": 0.0}
+        self._status = "protected"
+        self._stopped_by_user = False
 
-        callback = self._on_alert
-        auto_kill = bool(self.config.get("auto_kill", True))
-        locations = self.config.get("canary_locations", {})
-        self.shields = {
-            "behavioral": BehavioralEngine(alert_callback=callback, auto_kill=auto_kill),
-            "ransomware": RansomwareShield(alert_callback=callback, auto_kill=auto_kill, enabled_locations=locations),
-            "network": NetworkSentinel(
-                alert_callback=callback,
-                auto_terminate=auto_kill,
-                block_network=bool(self.config.get("per_process_firewall", True)),
-            ),
-            "persistence": PersistenceGuard(alert_callback=callback),
-        }
-        self.live_watch = LiveWatch(
-            alert_callback=callback,
-            auto_kill=auto_kill,
-            enabled_locations=locations,
-            sensitivity=self.config.get("sensitivity", "Normal"),
-            use_signatures=bool(self.config.get("use_signatures", False)),
+        self.firewall = Firewall()
+        self.guard = BruteForceGuard(
+            self.firewall,
+            on_alert=self._from_thread,
+            threshold=self.config["brute_force"].get("threshold", 5),
+            window_minutes=self.config["brute_force"].get("window_minutes", 10),
+            ban_minutes=self.config["brute_force"].get("ban_minutes", 60),
+            enabled=bool(self.config["brute_force"].get("enabled", True)),
         )
-        self._log("SENTINEL", "TBD started. All shields are available.")
+        self.telegram = TelegramAlerter(
+            token=self.config["telegram"].get("token", ""),
+            chat_id=self.config["telegram"].get("chat_id", ""),
+            enabled=bool(self.config["telegram"].get("enabled", False)),
+        )
+        self.feeds = Feeds()
+        self.wireguard = WireGuard()
+        self.panel = Panel(
+            state_provider=self._panel_state,
+            port=self.config["panel"].get("port", 8787),
+            token=self.config["panel"].get("token", ""),
+        )
+        if self.config["panel"].get("enabled"):
+            self.panel.start()
 
-        self._telemetry_timer = QTimer(self)
-        self._telemetry_timer.timeout.connect(self._telemetry)
-        self._telemetry_timer.start(2000)
+        self.host = EngineHost(self.config, on_alert=self._from_thread)
+        self._firewall_state = {}
+        self._bans = []
+        self._vpn = {"supported": False, "reason": "", "tunnels": []}
+        self._fw_error = ""
+        self._fw_command = ""
+        self._feed_status = self.feeds.status()
+
+        self._log("START", "TBD " + __version__ + " ready.")
+        psutil.cpu_percent(interval=None)
+
+        self._drain_timer = QTimer(self)
+        self._drain_timer.timeout.connect(self._drain)
+        self._drain_timer.start(250)
+
+        self._stats_timer = QTimer(self)
+        self._stats_timer.timeout.connect(self._tick)
+        self._stats_timer.start(int(float(self.config.get("telemetry_seconds", 2.0)) * 1000))
+
         self._process_timer = QTimer(self)
         self._process_timer.timeout.connect(self.refreshProcesses)
-        self._process_timer.start(4000)
+        self._process_timer.start(self._process_interval())
 
-    @staticmethod
-    def _text(key, fallback=""):
-        return I18n.t(key, fallback)
+        self._firewall_timer = QTimer(self)
+        self._firewall_timer.timeout.connect(self.refreshNetwork)
+        self._firewall_timer.start(5000)
 
-    def _log(self, category, message):
-        self._logs.insert(0, f"[{datetime.now():%H:%M:%S}] [{category}] {message}")
-        del self._logs[200:]
-        self.logAdded.emit(category, message)
+        self.refreshQuarantine()
 
-    def _on_alert(self, category, message, extra=None):
-        self._threats += 1
-        self._status_text = self._text("status_threat", "THREAT DETECTED")
-        self._status_color = "#ff6b6b"
-        self.statsChanged.emit()
-        self.statusChanged.emit()
-        self.alert.emit(category, message)
-        self._log(category, message)
+    # ---------------------------------------------------------------- text ---
+    @Property(str, constant=True)
+    def version(self):
+        return __version__
 
-    def _telemetry(self):
-        self.statsChanged.emit()
+    @Property("QVariantMap", notify=stringsChanged)
+    def strings(self):
+        return I18n.table()
 
-    # ---- Properties exposed to QML -------------------------------------
+    @Property(bool, notify=stringsChanged)
+    def isRTL(self):
+        return I18n.is_rtl()
+
+    @Property(str, notify=stringsChanged)
+    def language(self):
+        return I18n.get_language()
+
+    @Property(str, notify=themeChanged)
+    def themeMode(self):
+        return self.config.get("theme", "dark")
+
+    @Property(bool, notify=themeChanged)
+    def dark(self):
+        mode = self.config.get("theme", "dark")
+        if mode == "system":
+            try:
+                hints = QGuiApplication.styleHints()
+                return hints.colorScheme().name.lower() != "light"
+            except Exception:
+                return True
+        return mode != "light"
+
+    # -------------------------------------------------------------- basics ---
+    @Property(bool, notify=statsChanged)
+    def admin(self):
+        return SystemController.is_admin()
+
+    @Property(str, notify=statsChanged)
+    def adminText(self):
+        return I18n.t("admin_on") if self.admin else I18n.t("admin_off")
+
     @Property(int, notify=statsChanged)
     def threats(self):
-        return self._threats
+        return self.host.threats
 
     @Property(int, notify=statsChanged)
     def canaries(self):
-        return self.shields["ransomware"].get_canary_count()
-
-    @Property(int, notify=statsChanged)
-    def processCount(self):
-        return len(self._processes)
+        return self.host.canary_count()
 
     @Property(int, notify=quarantineChanged)
     def quarantined(self):
         return len(self._quarantine)
 
-    @Property(bool, notify=statsChanged)
-    def admin(self):
-        return SystemController.is_admin()
+    @Property(int, notify=processesChanged)
+    def processCount(self):
+        # The full table is only built while the page is open; elsewhere the
+        # cheap count is enough and costs one system call.
+        if self._processes:
+            return len(self._processes)
+        try:
+            return len(psutil.pids())
+        except Exception:
+            return 0
 
-    @Property(bool, notify=settingsChanged)
-    def isRTL(self):
-        return I18n.is_rtl()
+    @Property(str, notify=statsChanged)
+    def uptimeText(self):
+        return build_state(self.host)["uptime"]
 
-    @Property(str, notify=statusChanged)
+    @Property(str, notify=statsChanged)
+    def statusKey(self):
+        return self._status
+
+    @Property(str, notify=statsChanged)
     def statusText(self):
-        return self._status_text
+        return I18n.t("state_" + self._status)
 
-    @Property(str, notify=statusChanged)
-    def statusColor(self):
-        return self._status_color
-
-    @Property(str, constant=True)
-    def logoPath(self):
-        if getattr(sys, "frozen", False):
-            base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-        else:
-            base = Path(__file__).resolve().parent.parent
-        logo = base / "assets" / "logo.png"
-        return str(logo) if logo.exists() else ""
+    @Property("QVariantMap", notify=statsChanged)
+    def telemetry(self):
+        return dict(self._telemetry)
 
     @Property(bool, notify=firstRunChanged)
     def firstRun(self):
         return self._first_run
 
-    @Property("QVariantMap", notify=settingsChanged)
-    def settings(self):
-        return dict(self.config)
+    @Property(str, notify=pageChanged)
+    def page(self):
+        return self._page
 
-    @Property("QVariantMap", notify=settingsChanged)
-    def strings(self):
-        return dict(STRINGS.get(I18n.get_language(), STRINGS["en"]))
+    @Property(str, constant=True)
+    def logoPath(self):
+        base = self._base_dir()
+        logo = base / "assets" / "logo.png"
+        return str(logo) if logo.exists() else ""
 
-    @Property("QVariantList", notify=logAdded)
+    @Property("QVariantList", notify=shieldsChanged)
+    def shields(self):
+        status = self.host.status()
+        rows = []
+        for key in SHIELD_KEYS:
+            rows.append({
+                "key": key,
+                "name": I18n.t("shield_" + key),
+                "desc": I18n.t("shield_" + key + "_desc"),
+                "enabled": bool(status.get(key)),
+            })
+        return rows
+
+    @Property("QVariantList", notify=logsChanged)
     def logs(self):
         return list(self._logs)
 
@@ -174,276 +250,638 @@ class Bridge(QObject):
     def quarantineItems(self):
         return list(self._quarantine)
 
+    # ------------------------------------------------------------- scanner ---
     @Property(str, notify=scanChanged)
-    def scanResult(self):
-        result = self._scan_result
-        if not result:
-            return ""
-        lines = [
-            f"TARGET:          {result.get('filename', '')} ({result.get('filepath', '')})",
-            f"SHA-256:         {result.get('sha256', '')}",
-            f"SHANNON ENTROPY: {result.get('overall_entropy', 0)} / 8.0",
-            f"WINDOW PEAK:     {result.get('max_window_entropy', 0)} / 8.0",
-            f"IS PE BINARY:    {'YES' if result.get('is_pe') else 'NO'}",
-            "-" * 75,
+    def scanPath(self):
+        return self._scan.get("filepath", "")
+
+    @Property(bool, notify=scanChanged)
+    def scanning(self):
+        return self._scanning
+
+    @Property(str, notify=scanChanged)
+    def scanVerdict(self):
+        if self._scanning:
+            return I18n.t("scan_running")
+        if "error" in self._scan:
+            return I18n.t("scan_error")
+        verdict = self._scan.get("verdict")
+        if not verdict:
+            return I18n.t("scan_ready")
+        return {
+            "MALICIOUS": I18n.t("scan_malicious"),
+            "SUSPICIOUS": I18n.t("scan_suspicious"),
+            "CLEAN": I18n.t("scan_clean"),
+        }.get(verdict, verdict)
+
+    @Property(str, notify=scanChanged)
+    def scanColor(self):
+        if self._scanning:
+            return "#f0b429"
+        verdict = self._scan.get("verdict")
+        if "error" in self._scan:
+            return "#e03131"
+        return {
+            "MALICIOUS": "#e03131",
+            "SUSPICIOUS": "#f0b429",
+            "CLEAN": "#2f9e44",
+        }.get(verdict, "#495057")
+
+    @Property("QVariantList", notify=scanChanged)
+    def scanMeta(self):
+        if not self._scan or "error" in self._scan:
+            return []
+        size = self._scan.get("filesize_bytes", 0)
+        return [
+            {"label": I18n.t("scan_sha"), "value": self._scan.get("sha256", "")[:32]},
+            {"label": I18n.t("scan_entropy"),
+             "value": f"{self._scan.get('overall_entropy', 0)} / 8.0"},
+            {"label": I18n.t("scan_peak"),
+             "value": f"{self._scan.get('max_window_entropy', 0)} / 8.0"},
+            {"label": I18n.t("scan_pe"),
+             "value": I18n.t("word_yes") if self._scan.get("is_pe") else I18n.t("word_no")},
+            {"label": I18n.t("scan_size"), "value": _human_size(size)},
         ]
-        lines += [f"  [!] {item}" for item in result.get("findings", [])]
-        return "\n".join(lines)
+
+    @Property("QVariantList", notify=scanChanged)
+    def scanFindings(self):
+        return list(self._scan.get("findings", []))
 
     @Property(str, notify=scanChanged)
-    def verdictText(self):
-        if not self._scan_result:
-            return self._verdict_text
-        if "error" in self._scan_result:
-            return "ERROR"
-        return f"VERDICT: {self._scan_result.get('verdict', '')} (Risk: {self._scan_result.get('risk_score', 0)}/100)"
-
-    @Property(str, notify=scanChanged)
-    def verdictColor(self):
-        return self._verdict_color
+    def scanError(self):
+        return self._scan.get("error", "")
 
     @Property(bool, notify=scanChanged)
     def canQuarantine(self):
-        return self._scan_result.get("verdict") in ("MALICIOUS", "SUSPICIOUS")
+        return self._scan.get("verdict") in ("MALICIOUS", "SUSPICIOUS")
 
-    # ---- Slots ---------------------------------------------------------
+    # ------------------------------------------------------------ firewall ---
+    @Property("QVariantMap", notify=firewallChanged)
+    def firewallState(self):
+        return dict(self._firewall_state)
+
+    @Property("QVariantList", notify=firewallChanged)
+    def firewallRules(self):
+        return list(self._firewall_state.get("rules", []))
+
+    @Property(str, notify=firewallChanged)
+    def firewallCommand(self):
+        return self._fw_command
+
+    @Property(str, notify=firewallChanged)
+    def firewallError(self):
+        return self._fw_error
+
+    @Property("QVariantList", notify=bansChanged)
+    def bans(self):
+        return list(self._bans)
+
+    @Property("QVariantMap", notify=vpnChanged)
+    def vpn(self):
+        return dict(self._vpn)
+
+    # --------------------------------------------------------- integrations ---
+    @Property("QVariantMap", notify=settingsChanged)
+    def settings(self):
+        return dict(self.config)
+
+    @Property("QVariantMap", notify=settingsChanged)
+    def integrations(self):
+        panel_running = self.panel.running()
+        return {
+            "telegram_enabled": bool(self.config["telegram"].get("enabled")),
+            "telegram_token_set": bool(self.config["telegram"].get("token")),
+            "panel_enabled": bool(self.config["panel"].get("enabled")),
+            "panel_running": panel_running,
+            "panel_url": self.panel.url() if panel_running else "",
+            "panel_port": self.config["panel"].get("port", 8787),
+            "panel_token": self.panel.token,
+            "feeds_enabled": bool(self.config["feeds"].get("enabled")),
+            "feeds_count": self._feed_status.get("count", 0),
+            "feeds_last": self._feed_status.get("last_sync", ""),
+            "guard_source": self.guard.source.get("label", ""),
+            "guard_reason": self.guard.source.get("reason", ""),
+        }
+
+    # ---------------------------------------------------------------- slots ---
     @Slot()
     def start(self):
-        for shield in self.shields.values():
-            shield.start()
-        self.live_watch.start()
-        self.refreshQuarantine()
-        self.refreshProcesses()
+        self.host.start()
+        self.guard.start()
+        self._log("START", f"{len(self.host.shields)} shields started.")
+        self.statsChanged.emit()
+        self.shieldsChanged.emit()
 
     @Slot()
     def stopAll(self):
-        for shield in self.shields.values():
-            shield.stop()
-        self.live_watch.stop()
+        self.host.stop()
+        self.guard.stop()
+        self.telegram.stop()
+        self.panel.stop()
+
+    @Slot(str)
+    def requestPage(self, name):
+        """Let any page ask the shell to switch pages."""
+        self.pageRequested.emit(name)
+
+    @Slot(str)
+    def setPage(self, name):
+        if name == self._page:
+            return
+        self._page = name
+        self.pageChanged.emit()
+        if name == "processes":
+            self.refreshProcesses()
+        elif name == "network":
+            self.refreshNetwork()
+            self.refreshBans()
+            self.refreshVpn()
+        elif name == "quarantine":
+            self.refreshQuarantine()
+        self._process_timer.setInterval(self._process_interval())
 
     @Slot(str, bool)
-    def setShield(self, name, enabled):
-        if name == "live":
-            if enabled:
-                self.live_watch.start()
-            else:
-                self.live_watch.stop()
-            self._log("SHIELD", f"Live file guard: {'ACTIVE' if enabled else 'SUSPENDED'}")
+    def setShield(self, key, enabled):
+        if self.host.set_enabled(key, enabled):
+            self._log("SHIELD", f"{key}: {'on' if enabled else 'off'}")
+            self.shieldsChanged.emit()
             self.statsChanged.emit()
-            return
-        shield = self.shields.get(name)
-        if not shield:
-            return
-        if enabled:
-            shield.start()
-        else:
-            shield.stop()
-        self._log("SHIELD", f"{name}: {'ACTIVE' if enabled else 'SUSPENDED'}")
-        self.statsChanged.emit()
 
     @Slot()
     def isolate(self):
-        success, message = SystemController.isolate_network()
-        if success:
-            self._status_text = self._text("status_isolated", "SYSTEM ISOLATED")
-            self._status_color = "#ff6b6b"
-            self.statusChanged.emit()
-        self._log("AIR-GAP" if success else "ERROR", message)
+        ok, message = SystemController.isolate_network()
+        self._status = "isolated" if ok else self._status
+        self._log("AIRGAP" if ok else "ERROR", message)
+        self.statsChanged.emit()
 
     @Slot()
-    def restore(self):
-        success, message = SystemController.restore_network()
-        if success:
-            self._status_text = self._text("status_secure", "PROTECTION ACTIVE")
-            self._status_color = "#51cf66"
-            self.statusChanged.emit()
-        self._log("NETWORK" if success else "ERROR", message)
+    def restoreNetwork(self):
+        ok, message = SystemController.restore_network()
+        if ok:
+            self._status = "protected"
+        self._log("NETWORK" if ok else "ERROR", message)
+        self.statsChanged.emit()
 
     @Slot()
     def refreshCanaries(self):
-        shield = self.shields["ransomware"]
+        shield = self.host.shields.get("ransomware")
+        if shield is None:
+            return
         shield.plant_canaries()
-        self._log("CANARY", f"Decoy canaries re-verified: {shield.get_canary_count()} folder(s).")
+        self._log("CANARY", f"{shield.get_canary_count()} canary file(s) replanted.")
         self.statsChanged.emit()
+
+    @Slot()
+    def refreshProcesses(self):
+        if self._page != "processes":
+            return
+        rows = []
+        try:
+            for process in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"]):
+                try:
+                    score, _reasons = self.host.evaluate_process(process, quick=True)
+                    info = process.info
+                    rows.append({
+                        "pid": info.get("pid", 0),
+                        "name": info.get("name", "") or "",
+                        "cpu": round(info.get("cpu_percent") or 0.0, 1),
+                        "mem": round(info.get("memory_percent") or 0.0, 1),
+                        "score": int(score),
+                        "blocked": self.firewall.is_program_blocked(_exe(process)),
+                    })
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    continue
+        except Exception:
+            pass
+        rows.sort(key=lambda item: (-item["score"], -item["cpu"]))
+        self._processes = rows[:120]
+        self.processesChanged.emit()
+
+    @Slot(int)
+    def terminateProcess(self, pid):
+        try:
+            process = psutil.Process(pid)
+            name = process.name()
+            process.kill()
+            self._log("RESPONSE", f"Ended {name} (PID {pid}) at the user's request.")
+        except Exception as exc:
+            self._log("ERROR", f"Could not end PID {pid}: {exc}")
+
+    @Slot(int)
+    def blockProcess(self, pid):
+        try:
+            path = psutil.Process(pid).exe()
+        except Exception as exc:
+            self.toast("ERROR", str(exc))
+            return
+        ok, message, commands = self.firewall.block_program(path)
+        self._fw_command = " ".join(commands[0]) if commands else ""
+        self._fw_error = "" if ok else message
+        self.toast("OK" if ok else "ERROR",
+                   I18n.t("proc_blocked") if ok else message)
+        self.firewallChanged.emit()
+        self.refreshProcesses()
 
     @Slot(str)
     def scan(self, path):
         if not path or not os.path.isfile(path):
-            self._scan_result = {"error": "Target file not found."}
+            self._scan = {"error": "File not found."}
             self.scanChanged.emit()
             return
-        self._verdict_text = "SCANNING..."
-        self._verdict_color = "#fab005"
+        self._scanning = True
+        self._scan = {}
         self.scanChanged.emit()
+        sensitivity = self.config.get("sensitivity", "Normal")
 
         def worker():
-            result = HeuristicScanner.scan_file(
-                path, self.config.get("sensitivity", "Normal")
-            )
-            self._scan_result = result
-            verdict = result.get("verdict", "CLEAN")
-            self._verdict_color = (
-                "#ff6b6b" if verdict == "MALICIOUS"
-                else "#fab005" if verdict == "SUSPICIOUS" else "#51cf66"
-            )
-            self.scanChanged.emit()
+            result = HeuristicScanner.scan_file(path, sensitivity)
+            self._queue.put(("scan", result))
+
+        import threading
 
         threading.Thread(target=worker, daemon=True).start()
-
-    @Slot()
-    def quarantineCurrent(self):
-        if not self._scan_result or "filepath" not in self._scan_result:
-            return
-        path = self._scan_result["filepath"]
-        name = f"Heuristic.{self._scan_result['verdict']}.Risk{self._scan_result['risk_score']}"
-        success, message = QuarantineManager.quarantine_file(path, name, "Scanner")
-        self._log("QUARANTINE" if success else "ERROR", message)
-        if success:
-            self._scan_result = {}
-            self.scanChanged.emit()
-            self.refreshQuarantine()
 
     @Slot()
     def quickScan(self):
         from core.signature_engine import scan_user_folders
 
+        self._scanning = True
+        self.scanChanged.emit()
         signatures = None
         if not self.config.get("use_signatures", False):
             signatures = {"hashes": [], "patterns": [], "rules": ""}
-        report = scan_user_folders(signatures)
-        lines = [
-            f"Offline quick scan",
-            f"Files scanned:  {report.get('scanned', 0)}",
-            f"Threats found:  {report.get('threats', 0)}",
-            "-" * 75,
-        ]
-        for item in report.get("results", [])[:50]:
-            lines.append(
+
+        def worker():
+            report = scan_user_folders(signatures)
+            findings = [
                 f"[{item.get('score', 0)}] {item.get('path', '')}"
-            )
-            for finding in item.get("findings", []):
-                lines.append(f"    {finding}")
-        self._scan_result = {
-            "filename": "Offline quick scan",
-            "filepath": "Desktop, Documents, Downloads",
-            "sha256": "-",
-            "overall_entropy": 0,
-            "max_window_entropy": 0,
-            "is_pe": False,
-            "verdict": "CLEAN",
-            "risk_score": 0,
-            "findings": lines,
-        }
-        self._verdict_color = "#51cf66"
-        self.scanChanged.emit()
-        self._log("SCANNER", f"Offline quick scan finished: {report.get('threats', 0)} threat(s).")
+                for item in report.get("results", [])[:50]
+            ]
+            result = {
+                "filename": "quick scan",
+                "filepath": "Desktop, Documents, Downloads",
+                "sha256": "-",
+                "overall_entropy": 0,
+                "is_pe": False,
+                "risk_score": 0,
+                "verdict": "SUSPICIOUS" if report.get("threats") else "CLEAN",
+                "filesize_bytes": 0,
+                "findings": findings or [I18n.t("scan_no_findings")],
+            }
+            self._queue.put(("scan", result))
+
+        import threading
+
+        threading.Thread(target=worker, daemon=True).start()
 
     @Slot()
-    def refreshProcesses(self):
-        rows = []
-        for proc in psutil_processes():
-            try:
-                score, _ = self.shields["behavioral"].evaluate_process(proc)
-                info = proc.info
-                rows.append({
-                    "pid": info.get("pid", 0),
-                    "name": info.get("name", "N/A"),
-                    "cpu": round(info.get("cpu_percent") or 0.0, 1),
-                    "score": score,
-                })
-            except Exception:
-                continue
-        rows.sort(key=lambda item: item["score"], reverse=True)
-        self._processes = rows[:80]
-        self.processesChanged.emit()
-        self.statsChanged.emit()
+    def quarantineCurrent(self):
+        path = self._scan.get("filepath", "")
+        if not path or not os.path.isfile(path):
+            return
+        name = f"Heuristic.{self._scan.get('verdict', 'SUSPICIOUS')}"
+        ok, message = QuarantineManager.quarantine_file(path, name, "Scanner")
+        self._log("QUARANTINE" if ok else "ERROR", message)
+        if ok:
+            self._scan = {}
+            self.scanChanged.emit()
+            self.refreshQuarantine()
 
     @Slot()
     def refreshQuarantine(self):
         self._quarantine = QuarantineManager.get_all_quarantined()
         self.quarantineChanged.emit()
+        self.statsChanged.emit()
 
     @Slot(str)
     def restoreFile(self, threat_id):
-        success, message = QuarantineManager.restore_file(threat_id)
-        self._log("QUARANTINE" if success else "ERROR", message)
-        if success:
+        ok, message = QuarantineManager.restore_file(threat_id)
+        self._log("QUARANTINE" if ok else "ERROR", message)
+        if ok:
             self.refreshQuarantine()
 
     @Slot(str)
     def deleteFile(self, threat_id):
-        success, message = QuarantineManager.delete_quarantined_file(threat_id)
-        self._log("QUARANTINE" if success else "ERROR", message)
-        if success:
+        ok, message = QuarantineManager.delete_quarantined_file(threat_id)
+        self._log("QUARANTINE" if ok else "ERROR", message)
+        if ok:
             self.refreshQuarantine()
 
+    # ------------------------------------------------------------- network ---
     @Slot()
-    def clearLogs(self):
-        self._logs = []
-        self.logAdded.emit("LOGS", "cleared")
+    def refreshNetwork(self):
+        if self._page not in ("network", "overview"):
+            return
+        try:
+            self._firewall_state = self.firewall.state(refresh=True)
+        except Exception as exc:
+            self._firewall_state = {"rules": [], "detail": str(exc), "backend": "none"}
+        self.firewallChanged.emit()
 
-    def _apply_runtime_settings(self):
-        auto_kill = bool(self.config.get("auto_kill", True))
-        for key in ("behavioral", "ransomware", "network"):
-            shield = self.shields[key]
-            if hasattr(shield, "auto_kill"):
-                shield.auto_kill = auto_kill
-            if hasattr(shield, "auto_terminate"):
-                shield.auto_terminate = auto_kill
-            if hasattr(shield, "block_network"):
-                shield.block_network = bool(self.config.get("per_process_firewall", True))
-        was_running = self.shields["ransomware"].is_running
-        locations = self.config.get("canary_locations", {})
-        self.shields["ransomware"].apply_locations(locations)
-        if was_running:
-            self.shields["ransomware"].stop()
-            self.shields["ransomware"].start()
+    @Slot()
+    def refreshBans(self):
+        try:
+            self._bans = self.guard.snapshot().get("bans", [])
+        except Exception:
+            self._bans = []
+        self.bansChanged.emit()
 
-        live_was_running = self.live_watch.is_running
-        self.live_watch.auto_kill = auto_kill
-        self.live_watch.sensitivity = self.config.get("sensitivity", "Normal")
-        self.live_watch.apply_locations(locations)
-        if live_was_running:
-            self.live_watch.stop()
-            self.live_watch.start()
+    @Slot()
+    def refreshVpn(self):
+        if self._page != "network":
+            return
+        try:
+            self._vpn = self.wireguard.snapshot()
+        except Exception as exc:
+            self._vpn = {"supported": False, "reason": str(exc), "tunnels": []}
+        self.vpnChanged.emit()
 
-        I18n.set_language(self.config.get("language", "en"))
-        self.statsChanged.emit()
+    @Slot(str)
+    def firewallAdd(self, payload):
+        try:
+            data = json.loads(payload)
+        except Exception as exc:
+            self._fw_error = str(exc)
+            self.firewallChanged.emit()
+            return
+        ok, message, commands = self.firewall.add_rule(
+            action=data.get("action", "block"),
+            direction=data.get("direction", "out"),
+            program=data.get("program", ""),
+            port=data.get("port", ""),
+            protocol=data.get("protocol", "tcp"),
+            address=data.get("address", ""),
+            label=data.get("label", ""),
+        )
+        self._fw_command = " ".join(commands[-1]) if commands else ""
+        self._fw_error = "" if ok else message
+        self.toast("OK" if ok else "ERROR",
+                   I18n.t("fw_rule_added") if ok else message)
+        self.refreshNetwork()
 
+    @Slot(str)
+    def firewallDelete(self, rule_id):
+        ok, message, commands = self.firewall.delete_rule(rule_id)
+        self._fw_command = " ".join(commands[0]) if commands else ""
+        self._fw_error = "" if ok else message
+        self.toast("OK" if ok else "ERROR",
+                   I18n.t("fw_rule_deleted") if ok else message)
+        self.refreshNetwork()
+
+    @Slot(bool)
+    def firewallSetEnabled(self, enabled):
+        ok, message, commands = self.firewall.set_enabled(enabled)
+        self._fw_command = " ".join(commands[0]) if commands else ""
+        self._fw_error = "" if ok else message
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshNetwork()
+
+    @Slot(str)
+    def unban(self, address):
+        ok, message = self.guard.unban(address)
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshBans()
+
+    @Slot(str)
+    def vpnUp(self, name):
+        ok, message = self.wireguard.up(name)
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshVpn()
+
+    @Slot(str)
+    def vpnDown(self, name):
+        ok, message = self.wireguard.down(name)
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshVpn()
+
+    # ---------------------------------------------------------- integration ---
+    @Slot(bool)
+    def panelToggle(self, enabled):
+        if enabled:
+            ok, message, url = self.panel.start()
+            if ok:
+                self.config["panel"]["enabled"] = True
+                self.config["panel"]["token"] = self.panel.token
+                self.settings_manager.save_settings(self.config)
+            self.toast("OK" if ok else "ERROR", message + (" " + url if ok else ""))
+        else:
+            self.panel.stop()
+            self.config["panel"]["enabled"] = False
+            self.settings_manager.save_settings(self.config)
+            self.toast("OK", I18n.t("set_panel_stopped"))
+        self.settingsChanged.emit()
+
+    @Slot()
+    def panelRotateToken(self):
+        token = self.panel.rotate_token()
+        self.config["panel"]["token"] = token
+        self.settings_manager.save_settings(self.config)
+        self.settingsChanged.emit()
+
+    @Slot()
+    def telegramTest(self):
+        ok, message = self.telegram.test()
+        self.toast("OK" if ok else "ERROR",
+                   I18n.t("set_telegram_sent") if ok else
+                   I18n.t("set_telegram_failed") + " " + message)
+
+    @Slot()
+    def feedsSync(self):
+        def worker():
+            ok, message, count = self.feeds.sync(self.config["feeds"].get("urls") or None)
+            self._queue.put(("feeds", (ok, message, count)))
+
+        import threading
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    # ------------------------------------------------------------- settings ---
     @Slot(str)
     def saveSettings(self, payload):
         try:
             incoming = json.loads(payload)
-            self.config.update(incoming)
         except Exception as exc:
             self._log("ERROR", f"Invalid settings: {exc}")
             return
+        for key, value in incoming.items():
+            if key in self.config:
+                self.config[key] = value
         self._apply_runtime_settings()
         self.settings_manager.save_settings(self.config)
         ok, detail = self.settings_manager.autostart_status
         if not ok:
             self._log("ERROR", detail)
-        self._log("SETTINGS", self._text("settings_saved_msg", "Settings saved."))
+        self._log("SETTINGS", I18n.t("set_saved"))
         self.settingsChanged.emit()
+        self.stringsChanged.emit()
+        self.shieldsChanged.emit()
 
     @Slot()
     def resetSettings(self):
         self.config = self.settings_manager.reset_to_defaults()
         self._apply_runtime_settings()
-        self._log("SETTINGS", self._text("settings_reset_msg", "Settings reset."))
+        self._log("SETTINGS", I18n.t("set_reset_done"))
         self.settingsChanged.emit()
+        self.stringsChanged.emit()
+        self.shieldsChanged.emit()
+
+    @Slot(str)
+    def applyLanguage(self, language):
+        self.config["language"] = language if language in ("en", "ar") else "en"
+        I18n.set_language(self.config["language"])
+        self.settings_manager.save_settings(self.config)
+        self.stringsChanged.emit()
+        self.settingsChanged.emit()
+        self.shieldsChanged.emit()
+
+    @Slot(str)
+    def applyTheme(self, mode):
+        self.config["theme"] = mode if mode in THEMES else "dark"
+        self.settings_manager.save_settings(self.config)
+        self.themeChanged.emit()
+        self.settingsChanged.emit()
+
+    @Slot(bool)
+    def setFirstRun(self, value):
+        self._first_run = bool(value)
+        self.firstRunChanged.emit()
 
     @Slot(str)
     def completeOnboarding(self, payload):
         self.saveSettings(payload)
         self._first_run = False
         self.firstRunChanged.emit()
-        self.settingsChanged.emit()
+        self.start()
+
+    @Slot()
+    def clearLogs(self):
+        self._logs = []
+        self.logsChanged.emit()
+
+    @Slot()
+    def exportLogs(self):
+        target = Path.home() / "tbd-activity.log"
+        try:
+            target.write_text(
+                "\n".join(f"{item['time']} [{item['category']}] {item['message']}"
+                          for item in self._logs),
+                encoding="utf-8",
+            )
+            self.toast("OK", I18n.t("act_exported") + " " + str(target))
+        except Exception as exc:
+            self.toast("ERROR", str(exc))
+
+    # ------------------------------------------------------------ internals ---
+    def _base_dir(self) -> Path:
+        if getattr(sys, "frozen", False):
+            return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        return Path(__file__).resolve().parent.parent
+
+    def _process_interval(self) -> int:
+        base = 6000
+        if self.config.get("lightweight"):
+            base *= 2
+        return base
+
+    def _from_thread(self, category, message, _detail=None):
+        self._queue.put(("alert", (category, message)))
+
+    def _log(self, category, message):
+        self._logs.insert(0, {
+            "time": datetime.now().strftime("%H:%M:%S"),
+            "category": category,
+            "message": message,
+        })
+        del self._logs[MAX_LOGS:]
+        self.logsChanged.emit()
+
+    def _drain(self):
+        drained = False
+        for _ in range(50):
+            try:
+                kind, payload = self._queue.get_nowait()
+            except queue.Empty:
+                break
+            drained = True
+            if kind == "alert":
+                category, message = payload
+                self._status = "alert" if self._status != "isolated" else "isolated"
+                self._log(category, message)
+                self.telegram.notify(f"[{category}] {message}")
+            elif kind == "scan":
+                self._scan = payload
+                self._scanning = False
+                self.scanChanged.emit()
+            elif kind == "feeds":
+                ok, message, count = payload
+                self._feed_status = self.feeds.status()
+                self.toast("OK" if ok else "ERROR", message)
+                self.settingsChanged.emit()
+        if drained:
+            self.statsChanged.emit()
+            self.bansChanged.emit()
+
+    def _tick(self):
+        try:
+            self._telemetry = {
+                "cpu": round(psutil.cpu_percent(interval=None), 1),
+                "ram": round(psutil.virtual_memory().percent, 1),
+                "disk": round(psutil.disk_usage("/" if os.name != "nt" else "C:\\").percent, 1),
+            }
+        except Exception:
+            pass
+        running = sum(1 for value in self.host.status().values() if value)
+        if running == 0:
+            self._status = "paused"
+        elif self._status == "paused":
+            self._status = "protected"
+        self.statsChanged.emit()
+        self.refreshBans()
+
+    def _apply_runtime_settings(self):
+        I18n.set_language(self.config.get("language", "en"))
+        self.host.apply_config(self.config)
+        self.guard.threshold = int(self.config["brute_force"].get("threshold", 5))
+        self.guard.window_seconds = int(self.config["brute_force"].get("window_minutes", 10)) * 60
+        self.guard.ban_seconds = int(self.config["brute_force"].get("ban_minutes", 60)) * 60
+        if self.config["brute_force"].get("enabled") and not self.guard.is_running:
+            self.guard.start()
+        elif not self.config["brute_force"].get("enabled"):
+            self.guard.stop()
+        self.telegram.configure(
+            token=self.config["telegram"].get("token", ""),
+            chat_id=self.config["telegram"].get("chat_id", ""),
+            enabled=bool(self.config["telegram"].get("enabled")),
+        )
+        self._stats_timer.setInterval(int(float(self.config.get("telemetry_seconds", 2.0)) * 1000))
+        self._process_timer.setInterval(self._process_interval())
+        self.statsChanged.emit()
+        self.themeChanged.emit()
+
+    def _panel_state(self) -> dict:
+        return build_state(self.host, self.firewall, self.guard,
+                           events=[f"{item['time']} {item['category']} {item['message']}"
+                                   for item in self._logs[:15]],
+                           quarantine=len(self._quarantine))
 
 
-def psutil_processes():
-    import psutil
-    return psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"])
+def _exe(process) -> str:
+    try:
+        return process.exe()
+    except Exception:
+        return ""
+
+
+def _human_size(size) -> str:
+    try:
+        size = float(size)
+    except (TypeError, ValueError):
+        return "-"
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return "-"
 
 
 def main():
@@ -453,15 +891,14 @@ def main():
         return 0
 
     app = QGuiApplication(sys.argv)
+    base = Path(__file__).resolve().parent.parent
     if getattr(sys, "frozen", False):
-        base_dir = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-    else:
-        base_dir = Path(__file__).resolve().parent.parent
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
 
     engine = QQmlApplicationEngine()
     bridge = Bridge()
     engine.rootContext().setContextProperty("bridge", bridge)
-    qml_file = base_dir / "ui" / "qml" / "main.qml"
+    qml_file = base / "ui" / "qml" / "main.qml"
     engine.load(QUrl.fromLocalFile(str(qml_file)))
     if not engine.rootObjects():
         print(f"Could not load QML: {qml_file}", file=sys.stderr)

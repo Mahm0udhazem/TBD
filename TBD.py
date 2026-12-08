@@ -1,25 +1,64 @@
-"""
-TBD: Autonomous Threat Defense & Endpoint Sentinel (NGAV/EDR)
-Author: Mahmoud Hazem
+"""TBD entry point.
 
-Next-Generation Antivirus (NGAV) and Host-based Intrusion Prevention System (HIPS).
-Features:
-- Zero-Day Ransomware Canary Traps & Shannon Entropy Real-Time Analysis
-- Behavioral Process & LOLBins Sentinel
-- Heuristic PE Static Analyzer (Section Entropy, Import API Analysis)
-- Outbound Reverse Shell & C2 Watchdog
-- Persistence & Registry Guard
-- Safe XOR Payload Quarantine Vault
-- Autonomous System Isolation (Air-Gap) & Network Restoration
+    python TBD.py                 the desktop interface
+    python TBD.py status          headless commands, no Qt imported
+    python TBD.py --cli --help    the same thing, spelled out
+
+On a server with no display the interface cannot start, so the message says
+what to run instead of failing with a Qt error.
 """
 
-import sys
 import os
+import sys
 
-# Ensure current working directory is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ui.app import main
+CLI_COMMANDS = {
+    "status", "run", "scan", "firewall", "ban", "quarantine", "canary",
+    "feed", "vpn", "panel", "service",
+}
+
+
+def wants_cli(argv: list) -> bool:
+    if "--cli" in argv:
+        return True
+    for item in argv:
+        if item.startswith("-"):
+            continue
+        return item in CLI_COMMANDS
+    return False
+
+
+def has_display() -> bool:
+    if os.name == "nt" or sys.platform == "darwin":
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def main(argv: list = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--cli" in argv:
+        argv = [item for item in argv if item != "--cli"]
+
+    if wants_cli(argv):
+        from core.cli import main as cli_main
+
+        return cli_main(argv)
+
+    if not has_display():
+        print(
+            "TBD: no display found, so the interface cannot start.\n"
+            "Use the headless commands instead, for example:\n"
+            "  python TBD.py status\n"
+            "  python TBD.py run --log /var/log/tbd.log\n",
+            file=sys.stderr,
+        )
+        return 2
+
+    from ui.app import main as gui_main
+
+    return gui_main()
+
 
 if __name__ == "__main__":
     sys.exit(main())

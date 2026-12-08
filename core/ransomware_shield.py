@@ -40,7 +40,8 @@ class RansomwareShield:
     }
 
     def __init__(self, alert_callback: Optional[Callable[[str, str], None]] = None,
-                 auto_kill: bool = True, enabled_locations: dict = None):
+                 auto_kill: bool = True, enabled_locations: dict = None,
+                 extra_dirs: list = None):
         self.alert_callback = alert_callback
         self.auto_kill = auto_kill
         self.is_running = False
@@ -48,20 +49,31 @@ class RansomwareShield:
         self._io_baseline: dict[int, int] = {}
 
         self.target_dirs = []
+        self.extra_dirs = list(extra_dirs or [])
+        # Reading every process's IO counters is the most expensive thing this
+        # engine does. Once every two seconds is enough to attribute a write.
+        self.io_refresh_seconds = 2.0
         self.apply_locations(enabled_locations)
 
         self.canaries: dict[Path, dict] = {}
         self.canary_original_hash = hashlib.sha256(self.CANARY_CONTENT).hexdigest()
         self.canary_original_entropy = self.calculate_entropy(self.CANARY_CONTENT)
 
-    def apply_locations(self, enabled_locations: dict = None):
-        """Choose which user folders receive canary decoys."""
+    def apply_locations(self, enabled_locations: dict = None, extra_dirs: list = None):
+        """Choose which folders receive canary decoys."""
+        if extra_dirs is not None:
+            self.extra_dirs = list(extra_dirs)
         if not enabled_locations:
             enabled_locations = {key: True for key in self.LOCATION_PATHS}
-        self.target_dirs = [
+        dirs = [
             path for key, path in self.LOCATION_PATHS.items()
             if enabled_locations.get(key, True)
         ]
+        for extra in self.extra_dirs:
+            candidate = Path(str(extra)).expanduser()
+            if str(candidate) not in {str(item) for item in dirs}:
+                dirs.append(candidate)
+        self.target_dirs = dirs
 
     def get_canary_count(self) -> int:
         return len(self.canaries)
@@ -162,6 +174,7 @@ class RansomwareShield:
         self.clean_canaries()
 
     def _monitor_loop(self):
+        last_io_refresh = 0.0
         while self.is_running:
             try:
                 for canary_path, meta in list(self.canaries.items()):
@@ -199,7 +212,10 @@ class RansomwareShield:
             except Exception:
                 pass
 
-            self._refresh_io_baseline()
+            now = time.monotonic()
+            if now - last_io_refresh >= self.io_refresh_seconds:
+                self._refresh_io_baseline()
+                last_io_refresh = now
             time.sleep(0.5)
 
     def _trigger_ransomware_alert(self, canary_path: Path, reason: str):

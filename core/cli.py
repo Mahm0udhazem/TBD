@@ -1,0 +1,542 @@
+"""Headless mode: TBD on a server with no display and no Qt.
+
+    tbd status                      what is running and what it has blocked
+    tbd run                         protect the host until stopped
+    tbd scan PATH [PATH ...]        static analysis, exit 1 on a malicious hit
+    tbd firewall status|rules       firewall state
+    tbd firewall add|delete|on|off  change TBD rules only
+    tbd ban list|unban IP           brute-force bans
+    tbd quarantine list|restore|delete
+    tbd canary plant|clean
+    tbd feed sync|status
+    tbd vpn list|up|down
+    tbd service print               a systemd unit for `tbd run`
+
+Nothing here imports Qt, which is why it starts in a fraction of a second and
+fits on a 512 MB VPS.
+"""
+
+import argparse
+import json
+import signal
+import sys
+import time
+from pathlib import Path
+
+from core.engines import EngineHost
+from core.feeds import Feeds
+from core.firewall import Firewall, Runner, is_root
+from core.intrusion import BruteForceGuard
+from core.quarantine import QuarantineManager
+from core.settings_manager import SettingsManager
+from core.status import build_state
+from core.telegram import TelegramAlerter
+from core.version import __version__
+from core.wireguard import WireGuard
+
+SYSTEMD_UNIT = """[Unit]
+Description=TBD offline endpoint defense
+After=network.target
+
+[Service]
+Type=simple
+ExecStart={python} {script} run --log /var/log/tbd.log
+Restart=on-failure
+RestartSec=5
+# The brute-force guard reads the authentication log and the firewall needs
+# root, so this unit runs as root. Narrow it with User= if you only need the
+# shields, and accept that bans will then fail.
+User=root
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+# ------------------------------------------------------------------ helpers ---
+
+def _print_table(rows: list, headers: list):
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(str(cell)))
+    line = "  ".join(header.ljust(widths[index]) for index, header in enumerate(headers))
+    print(line)
+    print("  ".join("-" * width for width in widths))
+    for row in rows:
+        print("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(row)))
+
+
+def _emit(payload, as_json: bool, text_lines: list):
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        for line in text_lines:
+            print(line)
+
+
+def _settings(args) -> dict:
+    manager = SettingsManager()
+    settings = manager.settings
+    if getattr(args, "lightweight", False):
+        settings["lightweight"] = True
+    return settings
+
+
+# ----------------------------------------------------------------- commands ---
+
+def cmd_status(args) -> int:
+    settings = _settings(args)
+    host = EngineHost(settings)
+    firewall = Firewall()
+    guard = BruteForceGuard(firewall, threshold=settings["brute_force"]["threshold"])
+    state = build_state(host, firewall, guard)
+    lines = [
+        f"TBD {state['version']} on {state['hostname']}",
+        f"  privileges : {state['privileges']}",
+        f"  shields    : {state['shields_running']} running",
+        f"  threats    : {state['threats']}",
+        f"  canaries   : {state['canaries']}",
+        f"  quarantined: {state['quarantine']}",
+        f"  firewall   : {state['firewall'].get('backend', 'none')} "
+        f"({'on' if state['firewall'].get('enabled') else 'off'})",
+    ]
+    _emit(state, args.json, lines)
+    return 0
+
+
+def cmd_run(args) -> int:
+    settings = _settings(args)
+    if args.no_autokill:
+        settings["auto_kill"] = False
+
+    firewall = Firewall()
+    log_handle = None
+    if args.log:
+        try:
+            log_handle = open(args.log, "a", encoding="utf-8", buffering=1)
+        except Exception as exc:
+            print(f"Could not open the log file: {exc}", file=sys.stderr)
+            return 2
+
+    def write(category: str, message: str):
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [{category}] {message}"
+        print(line, flush=True)
+        if log_handle:
+            log_handle.write(line + "\n")
+
+    alerter = TelegramAlerter(
+        token=settings["telegram"].get("token", ""),
+        chat_id=settings["telegram"].get("chat_id", ""),
+        enabled=bool(settings["telegram"].get("enabled")),
+    )
+
+    def on_alert(category, message, _detail):
+        write(category, message)
+        alerter.notify(f"[{category}] {message}")
+
+    host = EngineHost(settings, on_alert=on_alert)
+    guard = BruteForceGuard(
+        firewall,
+        on_alert=on_alert,
+        threshold=settings["brute_force"]["threshold"],
+        window_minutes=settings["brute_force"]["window_minutes"],
+        ban_minutes=settings["brute_force"]["ban_minutes"],
+        enabled=bool(settings["brute_force"].get("enabled", True)),
+    )
+
+    host.start()
+    guard.start()
+    write("START", f"TBD {__version__} protecting this host. Ctrl-C to stop.")
+    if guard.source["kind"] == "unsupported":
+        write("BRUTEFORCE", "Disabled: " + guard.source["reason"])
+
+    stopping = {"now": False}
+
+    def handle(signum, _frame):
+        stopping["now"] = True
+
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), handle)
+            except Exception:
+                pass
+
+    try:
+        while not stopping["now"]:
+            time.sleep(1.0)
+    finally:
+        host.stop()
+        guard.stop()
+        alerter.stop()
+        write("STOP", "Shields stopped.")
+        if log_handle:
+            log_handle.close()
+    return 0
+
+
+def cmd_scan(args) -> int:
+    from core.heuristic_scanner import HeuristicScanner
+    from core.signature_engine import check_file, load_signatures
+
+    settings = SettingsManager().settings
+    sensitivity = settings.get("sensitivity", "Normal")
+    signatures = load_signatures() if settings.get("use_signatures") else None
+    targets = []
+    for item in args.paths:
+        path = Path(item).expanduser()
+        if path.is_dir():
+            targets.extend(sorted(p for p in path.rglob("*") if p.is_file()))
+        elif path.is_file():
+            targets.append(path)
+        else:
+            print(f"Not found: {item}", file=sys.stderr)
+
+    results = []
+    worst = 0
+    for path in targets[: args.limit]:
+        report = HeuristicScanner.scan_file(str(path), sensitivity)
+        if "error" in report:
+            continue
+        signature = check_file(path, signatures) if signatures else {"findings": [], "score": 0}
+        findings = list(report.get("findings", [])) + list(signature["findings"])
+        score = max(report.get("risk_score", 0), signature["score"])
+        worst = max(worst, score)
+        if findings or report.get("verdict") != "CLEAN":
+            results.append({
+                "path": str(path),
+                "verdict": report.get("verdict", "CLEAN"),
+                "score": score,
+                "entropy": report.get("overall_entropy", 0),
+                "sha256": report.get("sha256", ""),
+                "findings": findings,
+            })
+
+    if args.json:
+        print(json.dumps({"scanned": len(targets), "flagged": results}, indent=2))
+    else:
+        print(f"Scanned {len(targets)} file(s), {len(results)} flagged.")
+        for item in results:
+            print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}")
+            for finding in item["findings"]:
+                print(f"        - {finding}")
+    malicious = any(item["verdict"] == "MALICIOUS" for item in results)
+    return 1 if malicious else 0
+
+
+def cmd_firewall(args) -> int:
+    firewall = Firewall(Runner(dry_run=bool(getattr(args, "dry_run", False))))
+    action = args.action or "status"
+
+    if action == "status":
+        state = firewall.state(refresh=True)
+        lines = [
+            f"backend : {state['backend']}",
+            f"state   : {'on' if state['enabled'] else 'off'}",
+            f"editable: {'yes' if state['can_edit'] else 'no (needs root)'}",
+            f"detail  : {state.get('detail', '')}",
+        ]
+        if state.get("warning"):
+            lines.append(f"note    : {state['warning']}")
+        _emit(state, args.json, lines)
+        return 0
+
+    if action == "rules":
+        state = firewall.state(refresh=True)
+        rows = [
+            (rule["id"], rule["action"], rule["direction"],
+             rule.get("port", "") or "-", rule.get("protocol", ""),
+             rule.get("address", "") or "-", rule.get("program", "") or "-")
+            for rule in state.get("rules", [])
+        ]
+        if args.json:
+            print(json.dumps(state.get("rules", []), indent=2))
+        elif rows:
+            _print_table(rows, ["ID", "ACTION", "DIR", "PORT", "PROTO", "ADDRESS", "PROGRAM"])
+        else:
+            print("No TBD rules.")
+        return 0
+
+    if action == "add":
+        ok, message, commands = firewall.add_rule(
+            action=args.rule_action, direction=args.direction,
+            program=args.program or "", port=args.port or "",
+            protocol=args.protocol or "tcp", address=args.address or "",
+            label=args.label or "",
+        )
+        for command in commands:
+            print(Runner.preview(command))
+        print(("ok: " if ok else "failed: ") + message)
+        return 0 if ok else 1
+
+    if action == "delete":
+        ok, message, commands = firewall.delete_rule(args.id)
+        for command in commands:
+            print(Runner.preview(command))
+        print(("ok: " if ok else "failed: ") + message)
+        return 0 if ok else 1
+
+    if action in ("on", "off"):
+        ok, message, commands = firewall.set_enabled(action == "on")
+        for command in commands:
+            print(Runner.preview(command))
+        print(("ok: " if ok else "failed: ") + message)
+        return 0 if ok else 1
+
+    if action == "block":
+        ok, message, commands = firewall.block_program(args.program)
+        print(("ok: " if ok else "failed: ") + message)
+        return 0 if ok else 1
+
+    if action == "unblock":
+        ok, message, commands = firewall.unblock_program(args.program)
+        print(("ok: " if ok else "failed: ") + message)
+        return 0 if ok else 1
+
+    print("Unknown firewall action.", file=sys.stderr)
+    return 2
+
+
+def cmd_ban(args) -> int:
+    firewall = Firewall()
+    settings = SettingsManager().settings
+    guard = BruteForceGuard(firewall, threshold=settings["brute_force"]["threshold"])
+    if args.action == "unban":
+        if not args.ip:
+            print("Give an address to unban.", file=sys.stderr)
+            return 2
+        ok, message = guard.unban(args.ip)
+        print(message)
+        return 0 if ok else 1
+    snapshot = guard.snapshot()
+    if args.json:
+        print(json.dumps(snapshot, indent=2))
+        return 0
+    print(f"source: {snapshot['source']['label']} ({snapshot['source']['kind']})")
+    if not snapshot["bans"]:
+        print("No address is banned.")
+        return 0
+    _print_table(
+        [(item["ip"], item["count"], f"{item['remaining']}s") for item in snapshot["bans"]],
+        ["ADDRESS", "FAILURES", "EXPIRES IN"],
+    )
+    return 0
+
+
+def cmd_quarantine(args) -> int:
+    if args.action == "restore":
+        ok, message = QuarantineManager.restore_file(args.id)
+        print(message)
+        return 0 if ok else 1
+    if args.action == "delete":
+        ok, message = QuarantineManager.delete_quarantined_file(args.id)
+        print(message)
+        return 0 if ok else 1
+    items = QuarantineManager.get_all_quarantined()
+    if args.json:
+        print(json.dumps(items, indent=2))
+        return 0
+    if not items:
+        print("The vault is empty.")
+        return 0
+    _print_table(
+        [(item["id"], item["filename"], item.get("threat_name", ""), item.get("timestamp", ""))
+         for item in items],
+        ["ID", "FILE", "DETECTION", "QUARANTINED"],
+    )
+    return 0
+
+
+def cmd_canary(args) -> int:
+    from core.ransomware_shield import RansomwareShield
+
+    settings = SettingsManager().settings
+    shield = RansomwareShield(
+        enabled_locations=settings["canary_locations"],
+        extra_dirs=settings.get("canary_extra_dirs", []),
+    )
+    if args.action == "clean":
+        shield.plant_canaries()
+        shield.clean_canaries()
+        print("Canaries removed.")
+        return 0
+    shield.plant_canaries()
+    print(f"Planted {shield.get_canary_count()} canary file(s).")
+    for path in shield.canaries:
+        print("  " + str(path))
+    return 0
+
+
+def cmd_feed(args) -> int:
+    feeds = Feeds()
+    if args.action == "sync":
+        ok, message, count = feeds.sync()
+        print(message)
+        return 0 if ok else 1
+    status = feeds.status()
+    print(json.dumps(status, indent=2) if args.json else
+          f"cached entries: {status['count']}\nlast sync: {status['last_sync'] or 'never'}\n"
+          f"cache: {status['path']}")
+    return 0
+
+
+def cmd_vpn(args) -> int:
+    wireguard = WireGuard()
+    if args.action == "up":
+        ok, message = wireguard.up(args.name)
+        print(message)
+        return 0 if ok else 1
+    if args.action == "down":
+        ok, message = wireguard.down(args.name)
+        print(message)
+        return 0 if ok else 1
+    snapshot = wireguard.snapshot()
+    if args.json:
+        print(json.dumps(snapshot, indent=2))
+        return 0
+    if not snapshot["supported"]:
+        print("Unavailable: " + snapshot["reason"])
+        return 1
+    if not snapshot["tunnels"]:
+        print(f"No configuration in {snapshot['config_dir']}.")
+        return 0
+    for tunnel in snapshot["tunnels"]:
+        state = "up" if tunnel["active"] else "down"
+        print(f"{tunnel['name']}: {state}, {len(tunnel['peers'])} peer(s)")
+    return 0
+
+
+def cmd_panel(args) -> int:
+    from core.panel import Panel
+
+    settings = SettingsManager().settings
+    panel_settings = settings["panel"]
+    panel = Panel(port=panel_settings.get("port", 8787),
+                  token=panel_settings.get("token", ""))
+    if args.action == "token":
+        print(panel.rotate_token())
+        return 0
+    if args.action == "start":
+        if not is_root():
+            print("Note: starting the panel does not need root, but binding a port "
+                  "below 1024 does.", file=sys.stderr)
+        ok, message, url = panel.start()
+        print(f"{message}: {url}")
+        try:
+            while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            panel.stop()
+        return 0 if ok else 1
+    print(f"panel port: {panel_settings.get('port', 8787)}")
+    print(f"token set : {'yes' if panel_settings.get('token') else 'no'}")
+    return 0
+
+
+def cmd_service(args) -> int:
+    script = Path(__file__).resolve().parent.parent / "TBD.py"
+    print(SYSTEMD_UNIT.format(python=sys.executable, script=script))
+    return 0
+
+
+# -------------------------------------------------------------------- entry ---
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tbd",
+        description="TBD offline endpoint defense. Headless commands for servers.",
+    )
+    parser.add_argument("--version", action="version", version="TBD " + __version__)
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--lightweight", action="store_true",
+                        help="slower polling, for small instances")
+    sub = parser.add_subparsers(dest="command")
+
+    status = sub.add_parser("status", help="show what is running")
+    status.add_argument("--json", action="store_true")
+    status.add_argument("--lightweight", action="store_true")
+    status.set_defaults(func=cmd_status)
+
+    run = sub.add_parser("run", help="protect this host until stopped")
+    run.add_argument("--log", help="append events to this file")
+    run.add_argument("--no-autokill", action="store_true",
+                     help="report only, never end a process")
+    run.add_argument("--lightweight", action="store_true")
+    run.set_defaults(func=cmd_run)
+
+    scan = sub.add_parser("scan", help="static analysis of files or folders")
+    scan.add_argument("paths", nargs="+")
+    scan.add_argument("--json", action="store_true")
+    scan.add_argument("--limit", type=int, default=500)
+    scan.set_defaults(func=cmd_scan)
+
+    firewall = sub.add_parser("firewall", help="firewall rules owned by TBD")
+    firewall.add_argument("action", nargs="?",
+                          choices=["status", "rules", "add", "delete", "on", "off",
+                                   "block", "unblock"])
+    firewall.add_argument("--action", dest="rule_action", default="block",
+                          choices=["block", "allow"])
+    firewall.add_argument("--direction", default="out", choices=["in", "out"])
+    firewall.add_argument("--program", default="")
+    firewall.add_argument("--port", default="")
+    firewall.add_argument("--protocol", default="tcp", choices=["tcp", "udp", "any"])
+    firewall.add_argument("--address", default="")
+    firewall.add_argument("--label", default="")
+    firewall.add_argument("--id", default="")
+    firewall.add_argument("--dry-run", action="store_true",
+                          help="print the command without running it")
+    firewall.add_argument("--json", action="store_true")
+    firewall.set_defaults(func=cmd_firewall)
+
+    ban = sub.add_parser("ban", help="brute-force bans")
+    ban.add_argument("action", nargs="?", default="list", choices=["list", "unban"])
+    ban.add_argument("ip", nargs="?", default="")
+    ban.add_argument("--json", action="store_true")
+    ban.set_defaults(func=cmd_ban)
+
+    quarantine = sub.add_parser("quarantine", help="the quarantine vault")
+    quarantine.add_argument("action", nargs="?", default="list",
+                            choices=["list", "restore", "delete"])
+    quarantine.add_argument("id", nargs="?", default="")
+    quarantine.add_argument("--json", action="store_true")
+    quarantine.set_defaults(func=cmd_quarantine)
+
+    canary = sub.add_parser("canary", help="plant or remove decoy files")
+    canary.add_argument("action", nargs="?", default="plant", choices=["plant", "clean"])
+    canary.set_defaults(func=cmd_canary)
+
+    feed = sub.add_parser("feed", help="blocklist cache")
+    feed.add_argument("action", nargs="?", default="status", choices=["status", "sync"])
+    feed.add_argument("--json", action="store_true")
+    feed.set_defaults(func=cmd_feed)
+
+    vpn = sub.add_parser("vpn", help="WireGuard tunnels that already exist")
+    vpn.add_argument("action", nargs="?", default="list", choices=["list", "up", "down"])
+    vpn.add_argument("name", nargs="?", default="")
+    vpn.add_argument("--json", action="store_true")
+    vpn.set_defaults(func=cmd_vpn)
+
+    panel = sub.add_parser("panel", help="local web panel")
+    panel.add_argument("action", nargs="?", default="status",
+                       choices=["status", "start", "token"])
+    panel.set_defaults(func=cmd_panel)
+
+    service = sub.add_parser("service", help="systemd unit for this host")
+    service.add_argument("action", nargs="?", default="print", choices=["print"])
+    service.set_defaults(func=cmd_service)
+    return parser
+
+
+def main(argv: list = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 0
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

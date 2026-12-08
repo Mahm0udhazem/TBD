@@ -17,7 +17,7 @@ except ImportError:
 
 from core.heuristic_scanner import HeuristicScanner
 from core.quarantine import QuarantineManager
-from core.signature_engine import check_file, load_signatures
+from core.signature_engine import check_bytes, load_signatures
 
 LOCATION_PATHS = {
     "desktop": Path.home() / "Desktop",
@@ -28,6 +28,15 @@ LOCATION_PATHS = {
 
 MAX_SCAN_BYTES = 50 * 1024 * 1024
 DEBOUNCE_SECONDS = 1.0
+
+# Only types that can actually execute are worth a scan. Watching every text
+# file a browser writes is how a file guard turns into a disk heater.
+RISKY_EXTENSIONS = {
+    ".exe", ".dll", ".sys", ".scr", ".cpl", ".ocx", ".msi", ".com", ".pif",
+    ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".bat",
+    ".cmd", ".sh", ".py", ".pl", ".jar", ".lnk", ".docm", ".xlsm", ".pptm",
+    ".rtf", ".iso", ".img", ".elf", ".service", ".desktop",
+}
 
 
 class LiveWatch:
@@ -126,15 +135,26 @@ class LiveWatch:
     def _process(self, path):
         try:
             target = Path(path)
-            if not target.is_file() or target.stat().st_size > MAX_SCAN_BYTES:
+            if not target.is_file():
+                return
+            suffix = target.suffix.lower()
+            if self.sensitivity != "Strict" and suffix not in RISKY_EXTENSIONS:
+                return
+            if target.stat().st_size > MAX_SCAN_BYTES:
                 return
             now = time.monotonic()
             if now - self._last_seen.get(path, 0) < DEBOUNCE_SECONDS:
                 return
             self._last_seen[path] = now
+            if len(self._last_seen) > 4096:
+                self._last_seen.clear()
 
-            signature = check_file(target, self.signatures)
-            scan = HeuristicScanner.scan_file(str(target), self.sensitivity)
+            # Read once, then hand the same bytes to both checks.
+            data = target.read_bytes()
+            signature = check_bytes(data, self.signatures)
+            scan = HeuristicScanner.scan_bytes(
+                data, target.name, self.sensitivity, str(target.resolve())
+            )
             malicious = scan.get("verdict") == "MALICIOUS" or bool(signature["findings"])
 
             if not malicious:

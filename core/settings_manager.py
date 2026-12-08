@@ -1,8 +1,10 @@
-"""Settings persistence and OS autostart integration."""
+"""Settings persistence, schema migration and autostart registration."""
 
+import copy
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 try:
@@ -15,6 +17,56 @@ if os.name != "nt":
 else:
     CONFIG_ROOT = Path(os.environ.get("APPDATA", Path.home()))
 
+SCHEMA = 2
+
+DEFAULT_SETTINGS = {
+    "schema": SCHEMA,
+    "language": "en",
+    "theme": "dark",
+    "profile": "desktop",
+    "auto_start": True,
+    "start_minimized": False,
+    "auto_kill": True,
+    "per_process_firewall": True,
+    "use_signatures": False,
+    "sensitivity": "Normal",
+    "lightweight": False,
+    "poll_seconds": 1.0,
+    "telemetry_seconds": 2.0,
+    "canary_locations": {
+        "desktop": True,
+        "documents": True,
+        "downloads": True,
+        "pictures": True,
+    },
+    "canary_extra_dirs": [],
+    "brute_force": {
+        "enabled": True,
+        "threshold": 5,
+        "window_minutes": 10,
+        "ban_minutes": 60,
+    },
+    "telegram": {
+        "enabled": False,
+        "token": "",
+        "chat_id": "",
+    },
+    "panel": {
+        "enabled": False,
+        "port": 8787,
+        "token": "",
+    },
+    "feeds": {
+        "enabled": False,
+        "urls": [],
+        "last_sync": "",
+        "count": 0,
+    },
+}
+
+NESTED = ("canary_locations", "brute_force", "telegram", "panel", "feeds")
+LEGACY_THEMES = {"Dark": "dark", "Light": "light", "System": "system"}
+
 
 class SettingsManager:
     CONFIG_DIR = CONFIG_ROOT / "TBD"
@@ -22,50 +74,65 @@ class SettingsManager:
     REG_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
     APP_NAME = "TBD"
 
-    DEFAULT_SETTINGS = {
-        "language": "en",
-        "theme": "Dark",
-        "auto_start": True,
-        "auto_kill": True,
-        "per_process_firewall": True,
-        "use_signatures": False,
-        "sensitivity": "Normal",
-        "minimize_to_tray": False,
-        "canary_locations": {
-            "desktop": True,
-            "documents": True,
-            "downloads": True,
-            "pictures": True,
-        },
-    }
-
     def __init__(self):
         self.autostart_status = (True, "")
         self.settings = self.load_settings()
 
+    # -- loading ------------------------------------------------------------
     def load_settings(self) -> dict:
         try:
             self.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
             if self.CONFIG_FILE.exists():
                 with open(self.CONFIG_FILE, "r", encoding="utf-8") as handle:
-                    data = json.load(handle)
-                    merged = dict(self.DEFAULT_SETTINGS)
-                    merged.update(data)
-                    canary = dict(self.DEFAULT_SETTINGS["canary_locations"])
-                    canary.update(data.get("canary_locations", {}))
-                    merged["canary_locations"] = canary
-                    return merged
+                    return self._merge(json.load(handle))
         except Exception:
             pass
-        return dict(self.DEFAULT_SETTINGS)
+        return copy.deepcopy(DEFAULT_SETTINGS)
 
+    @staticmethod
+    def _merge(data: dict) -> dict:
+        """Fill missing keys and migrate the shapes older versions wrote."""
+        merged = copy.deepcopy(DEFAULT_SETTINGS)
+        if not isinstance(data, dict):
+            return merged
+        theme = data.get("theme")
+        if theme in LEGACY_THEMES:
+            data = dict(data)
+            data["theme"] = LEGACY_THEMES[theme]
+        for key, value in data.items():
+            if key in NESTED and isinstance(value, dict):
+                nested = copy.deepcopy(DEFAULT_SETTINGS[key])
+                nested.update(value)
+                merged[key] = nested
+            elif key in merged or key not in ("schema",):
+                merged[key] = value
+        merged["schema"] = SCHEMA
+        if merged.get("theme") not in ("dark", "light", "system"):
+            merged["theme"] = "dark"
+        if merged.get("language") not in ("en", "ar"):
+            merged["language"] = "en"
+        if merged.get("sensitivity") not in ("Normal", "High", "Strict"):
+            merged["sensitivity"] = "Normal"
+        return merged
+
+    # -- saving -------------------------------------------------------------
     def save_settings(self, new_settings: dict = None) -> bool:
         if new_settings is not None:
             self.settings.update(new_settings)
+        self.settings = self._merge(self.settings)
         try:
             self.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-            with open(self.CONFIG_FILE, "w", encoding="utf-8") as handle:
-                json.dump(self.settings, handle, indent=4, ensure_ascii=False)
+            handle = tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=str(self.CONFIG_DIR),
+                prefix="settings.", suffix=".tmp", delete=False,
+            )
+            try:
+                json.dump(self.settings, handle, indent=2, ensure_ascii=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+            finally:
+                handle.close()
+            os.replace(handle.name, self.CONFIG_FILE)
         except Exception:
             return False
 
@@ -74,18 +141,24 @@ class SettingsManager:
         )
         return True
 
+    def reset_to_defaults(self) -> dict:
+        self.settings = copy.deepcopy(DEFAULT_SETTINGS)
+        self.save_settings()
+        return self.settings
+
+    # -- autostart ----------------------------------------------------------
     def _launch_arguments(self) -> list:
         if getattr(sys, "frozen", False):
             return [sys.executable]
         return [sys.executable, str(Path(__file__).resolve().parent.parent / "TBD.py")]
 
-    def _sync_auto_start(self, enable: bool) -> tuple[bool, str]:
+    def _sync_auto_start(self, enable: bool) -> tuple:
         try:
             if os.name == "nt" and winreg is not None:
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.REG_RUN_KEY,
                                     0, winreg.KEY_SET_VALUE) as key:
                     if enable:
-                        args = " ".join('"%s"' % a for a in self._launch_arguments())
+                        args = " ".join('"%s"' % part for part in self._launch_arguments())
                         winreg.SetValueEx(key, self.APP_NAME, 0, winreg.REG_SZ, args)
                     else:
                         try:
@@ -99,11 +172,10 @@ class SettingsManager:
                 folder.mkdir(parents=True, exist_ok=True)
                 entry = folder / "TBD.desktop"
                 if enable:
-                    args = " ".join('"%s"' % a for a in self._launch_arguments())
+                    args = " ".join('"%s"' % part for part in self._launch_arguments())
                     entry.write_text(
-                        "[Desktop Entry]\nType=Application\nName=TBD\nExec="
-                        + args
-                        + "\nTerminal=false\nCategories=Utility;\n",
+                        "[Desktop Entry]\nType=Application\nName=TBD\nExec=" + args
+                        + "\nTerminal=false\nCategories=System;Security;\n",
                         encoding="utf-8",
                     )
                 else:
@@ -112,6 +184,7 @@ class SettingsManager:
 
             if sys.platform == "darwin":
                 import plistlib
+
                 folder = Path.home() / "Library" / "LaunchAgents"
                 folder.mkdir(parents=True, exist_ok=True)
                 entry = folder / "com.tbd.sentinel.plist"
@@ -129,7 +202,7 @@ class SettingsManager:
 
             return False, "Autostart is not supported on this platform."
         except Exception as exc:
-            return False, f"Could not update autostart: {exc}"
+            return False, "Could not update autostart: " + str(exc)
 
     def is_registry_autostart_active(self) -> bool:
         try:
@@ -145,8 +218,3 @@ class SettingsManager:
         except Exception:
             pass
         return False
-
-    def reset_to_defaults(self) -> dict:
-        self.settings = dict(self.DEFAULT_SETTINGS)
-        self.save_settings()
-        return self.settings

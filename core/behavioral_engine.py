@@ -49,6 +49,13 @@ class BehavioralEngine:
         "outlook.exe": ["cmd.exe", "powershell.exe", "powershell_ise.exe"]
     }
 
+    # Names worth a full evaluation. Anything else gets a name-only check, so
+    # listing a thousand processes does not mean a thousand cmdline() calls.
+    WATCHED_NAMES = frozenset(
+        [name for name, _flags in RISKY_COMMAND_PATTERNS]
+        + [child for children in VULNERABLE_PARENTS.values() for child in children]
+    )
+
     def __init__(self, alert_callback: Optional[Callable[[str, str, dict], None]] = None, auto_kill: bool = True):
         self.alert_callback = alert_callback
         self.auto_kill = auto_kill
@@ -68,6 +75,29 @@ class BehavioralEngine:
     def stop(self):
         """Stops process behavioral sentinel."""
         self.is_running = False
+
+    def quick_score(self, proc: psutil.Process) -> tuple[int, list[str]]:
+        """Name-only score for a process table refresh.
+
+        Only the handful of names that can score above zero pay for the
+        expensive calls (cmdline, exe, ancestors). On a busy host this is the
+        difference between a few milliseconds and a few hundred.
+        """
+        try:
+            name = (proc.info.get("name") if proc.info else None) or proc.name()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            return 0, []
+        lowered = name.lower()
+        if lowered in self.WATCHED_NAMES:
+            return self.evaluate_process(proc)
+        try:
+            parent = proc.parent()
+            parent_name = parent.name().lower() if parent else ""
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            parent_name = ""
+        if parent_name and lowered in self.VULNERABLE_PARENTS.get(parent_name, ()):
+            return 80, [f"Dangerous process chain: {parent_name} -> {lowered}"]
+        return 0, []
 
     def evaluate_process(self, proc: psutil.Process) -> tuple[int, list[str]]:
         """

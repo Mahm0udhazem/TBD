@@ -1,0 +1,20 @@
+[Unit]
+Description=TBD offline endpoint defense
+Documentation=https://github.com/Mahm0udhazem/TBD
+After=network.target
+
+[Service]
+Type=simple
+# Adjust the interpreter and the path to match your install.
+ExecStart=/usr/bin/python3 /opt/TBD/TBD.py run --log /var/log/tbd.log
+Restart=on-failure
+RestartSec=5
+
+# The brute-force guard reads the authentication log and the firewall needs to
+# write rules, so this runs as root. If you only want the shields, set User= to
+# an unprivileged account and accept that bans and firewall rules will fail.
+User=root
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target

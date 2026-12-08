@@ -19,10 +19,12 @@ class NetworkSentinel:
     }
 
     def __init__(self, alert_callback: Optional[Callable[[str, str, dict], None]] = None,
-                 auto_terminate: bool = True, block_network: bool = False):
+                 auto_terminate: bool = True, block_network: bool = False,
+                 interval: float = 1.0):
         self.alert_callback = alert_callback
         self.auto_terminate = auto_terminate
         self.block_network = block_network
+        self.interval = max(0.5, float(interval))
         self.is_running = False
         self._thread: Optional[threading.Thread] = None
         self.flagged_conns = set()
@@ -42,7 +44,7 @@ class NetworkSentinel:
     def _monitor_loop(self):
         while self.is_running:
             try:
-                conns = psutil.net_connections(kind='inet')
+                conns = psutil.net_connections(kind='tcp')
                 for c in conns:
                     if not self.is_running:
                         break
@@ -124,4 +126,4 @@ class NetworkSentinel:
             except (psutil.AccessDenied, Exception):
                 pass
 
-            time.sleep(1.0)
+            time.sleep(self.interval)

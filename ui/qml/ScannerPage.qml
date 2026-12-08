@@ -5,95 +5,215 @@ import QtQuick.Dialogs
 import "."
 
 Item {
+    id: page
+
     FileDialog {
         id: fileDialog
-        title: "TBD"
-        onAccepted: pathField.text = selectedFile.toString().replace("file:///", "")
+        title: bridge.strings.scan_title
+        onAccepted: {
+            targetField.text = selectedFile.toString().replace("file://", "")
+            bridge.scan(targetField.text)
+        }
     }
 
-    ColumnLayout {
+    ScrollView {
         anchors.fill: parent
-        anchors.margins: Theme.pad
-        spacing: 14
+        contentWidth: availableWidth
+        clip: true
 
-        Rectangle {
-            Layout.fillWidth: true
-            radius: Theme.radius
-            color: Theme.surface
-            border.color: Theme.border
-            Flow {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 10
-                TextField {
-                    id: pathField
-                    width: Math.min(520, parent.width - 240)
-                    placeholderText: bridge.strings.scan_placeholder || "Select a file"
-                    color: Theme.text
-                    background: Rectangle { radius: 8; color: Theme.bg; border.color: Theme.border }
+        ColumnLayout {
+            width: page.width - Theme.pad * 2
+            spacing: Theme.gap
+            anchors.margins: Theme.pad
+            x: Theme.pad
+            y: Theme.pad
+
+            Card {
+                Layout.fillWidth: true
+                title: bridge.strings.scan_title
+                subtitle: bridge.strings.scan_subtitle
+                accent: Theme.accent
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Field {
+                        id: targetField
+                        Layout.fillWidth: true
+                        placeholderText: bridge.strings.scan_placeholder
+                        text: bridge.scanPath
+                        onAccepted: bridge.scan(text)
+                    }
+                    Button {
+                        text: bridge.strings.btn_browse
+                        onClicked: fileDialog.open()
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: Theme.surfaceAlt
+                            border.color: Theme.border
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                    Button {
+                        text: bridge.strings.btn_scan
+                        enabled: !bridge.scanning
+                        onClicked: bridge.scan(targetField.text)
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: Theme.accentSoft
+                            border.color: Theme.accent
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.accent
+                            font.pixelSize: Theme.fontSmall
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                    Button {
+                        text: bridge.strings.scan_quick
+                        enabled: !bridge.scanning
+                        onClicked: bridge.quickScan()
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: Theme.surfaceAlt
+                            border.color: Theme.border
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
                 }
-                Button {
-                    text: bridge.strings.btn_browse || "Browse"
-                    onClicked: fileDialog.open()
-                    background: Rectangle { radius: 8; color: Theme.accentDark }
-                }
-                Button {
-                    text: bridge.strings.btn_scan || "Deep scan"
-                    onClicked: bridge.scan(pathField.text)
-                    background: Rectangle { radius: 8; color: "#2b8a3e" }
-                }
-                Button {
-                    text: "Quick offline scan"
-                    onClicked: bridge.quickScan()
-                    background: Rectangle { radius: 8; color: Theme.accentDark }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Rectangle {
+                        radius: Theme.radiusSmall
+                        color: bridge.scanColor
+                        implicitWidth: verdictLabel.implicitWidth + 26
+                        implicitHeight: 34
+                        Label {
+                            id: verdictLabel
+                            anchors.centerIn: parent
+                            text: bridge.scanVerdict
+                            color: "#ffffff"
+                            font.pixelSize: Theme.fontBody
+                            font.bold: true
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: bridge.scanError
+                        color: Theme.red
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                    Button {
+                        visible: bridge.canQuarantine
+                        text: bridge.strings.scan_quarantine
+                        onClicked: bridge.quarantineCurrent()
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: Theme.redSoft
+                            border.color: Theme.red
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.red
+                            font.pixelSize: Theme.fontSmall
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
                 }
             }
-        }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Rectangle {
-                radius: 10
-                color: bridge.verdictColor
-                Label {
-                    anchors.margins: 12
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    text: bridge.verdictText
-                    color: Theme.bg
-                    font.bold: true
-                    font.pixelSize: 13
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.gap
+
+                Card {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    title: bridge.strings.scan_verdict
+                    accent: Theme.green
+
+                    Repeater {
+                        model: bridge.scanMeta
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label {
+                                text: modelData.label
+                                color: Theme.muted
+                                font.pixelSize: Theme.fontSmall
+                                width: 110
+                            }
+                            Label {
+                                text: modelData.value
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSmall
+                                font.family: "monospace"
+                                Layout.fillWidth: true
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                    }
+                    Label {
+                        visible: bridge.scanMeta.length === 0
+                        text: bridge.strings.scan_ready
+                        color: Theme.faint
+                        font.pixelSize: Theme.fontBody
+                    }
                 }
-            }
-            Item { Layout.fillWidth: true }
-            Button {
-                enabled: bridge.canQuarantine
-                text: bridge.strings.btn_quarantine_scan || "Quarantine threat"
-                onClicked: bridge.quarantineCurrent()
-                background: Rectangle { radius: 8; color: enabled ? Theme.red : Theme.surfaceAlt }
-            }
-        }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: Theme.radius
-            color: Theme.bg
-            border.color: Theme.border
-            Flickable {
-                anchors.fill: parent
-                anchors.margins: 12
-                clip: true
-                contentHeight: resultText.implicitHeight
-                TextArea {
-                    id: resultText
-                    width: parent.width
-                    readOnly: true
-                    text: bridge.scanResult
-                    color: Theme.text
-                    font.family: "Consolas"
-                    font.pixelSize: 12
-                    background: null
+                Card {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 2
+                    Layout.alignment: Qt.AlignTop
+                    title: bridge.strings.scan_findings
+                    accent: Theme.amber
+
+                    Label {
+                        visible: bridge.scanFindings.length === 0
+                        text: bridge.strings.scan_no_findings
+                        color: Theme.muted
+                        font.pixelSize: Theme.fontBody
+                    }
+                    Repeater {
+                        model: bridge.scanFindings
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Rectangle {
+                                width: 5
+                                height: 5
+                                radius: 3
+                                color: Theme.amber
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 7
+                            }
+                            Label {
+                                text: modelData
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
                 }
             }
         }
