@@ -165,7 +165,33 @@ def test_entry_point_routes_commands_without_qt():
     assert TBD.wants_cli(["firewall", "status"])
     assert TBD.wants_cli(["--cli", "scan", "x"])
     assert not TBD.wants_cli([])
-    assert not TBD.wants_cli(["--help"])
+    assert TBD.wants_cli(["--help"])
+    assert TBD.wants_cli(["--version"])
+
+
+def test_version_flag_reaches_the_headless_parser():
+    import pytest
+
+    import TBD
+    from core.version import __version__
+
+    buffer = io.StringIO()
+    with redirect_stdout(buffer), pytest.raises(SystemExit) as exit_info:
+        TBD.main(["--version"])
+    assert exit_info.value.code == 0
+    assert __version__ in buffer.getvalue()
+
+
+def test_cli_flag_still_forces_headless_for_help():
+    import pytest
+
+    import TBD
+
+    buffer = io.StringIO()
+    with redirect_stdout(buffer), pytest.raises(SystemExit) as exit_info:
+        TBD.main(["--cli", "--help"])
+    assert exit_info.value.code == 0
+    assert "usage" in buffer.getvalue().lower()
 
 
 # ------------------------------------------------------------------ panel ---

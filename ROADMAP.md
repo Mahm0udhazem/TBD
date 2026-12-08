@@ -1,6 +1,6 @@
 # TBD roadmap
 
-## Where it is now (2.1.0)
+## Where it is now (2.1.1)
 
 Two ways to run the same engines: the desktop interface, and a headless mode
 that starts in a fraction of a second and fits on a small VPS. Firewall control,

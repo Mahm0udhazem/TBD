@@ -1,0 +1,48 @@
+name: Feature request
+description: A case TBD does not handle, or a limit that gets in the way.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the situation first. The mechanism is easier to agree on once
+        the case is clear, and sometimes there is a smaller change that solves it.
+
+  - type: textarea
+    id: case
+    attributes:
+      label: The situation
+      description: What are you trying to protect, on what host, and what gets in the way today?
+      placeholder: "A 512 MB VPS with SSH open to the internet gets 400 failed logins an hour from one /24. Bans hit one address at a time, so the guard never catches up."
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you think it should do
+      description: If you have a design in mind, say it. If not, say what a good outcome looks like.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Which platform needs this
+      options:
+        - All of them
+        - Linux
+        - Windows
+        - macOS
+        - Not platform specific (CLI, docs, packaging)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      description: These are the design rules in CONTRIBUTING.md. Ticking them saves a round trip.
+      options:
+        - label: This can work without a new hard dependency (an optional dependency that the feature degrades without is fine)
+        - label: This does not need a kernel driver, a cloud service, or an account
+        - label: I checked ROADMAP.md and docs/FIREWALL.md, and this is not already planned or impossible by design

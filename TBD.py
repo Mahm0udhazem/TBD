@@ -19,10 +19,18 @@ CLI_COMMANDS = {
 }
 
 
+# Flags that mean the user wants the headless parser, not a window. Without
+# this, `TBD.py --version` on a desktop opens the interface and ignores the
+# flag, and on a server it prints the no-display message instead of a version.
+CLI_FLAGS = {"--version", "-V", "--help", "-h"}
+
+
 def wants_cli(argv: list) -> bool:
     if "--cli" in argv:
         return True
     for item in argv:
+        if item in CLI_FLAGS:
+            return True
         if item.startswith("-"):
             continue
         return item in CLI_COMMANDS
@@ -37,10 +45,11 @@ def has_display() -> bool:
 
 def main(argv: list = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if "--cli" in argv:
+    forced = "--cli" in argv
+    if forced:
         argv = [item for item in argv if item != "--cli"]
 
-    if wants_cli(argv):
+    if forced or wants_cli(argv):
         from core.cli import main as cli_main
 
         return cli_main(argv)

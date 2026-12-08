@@ -41,6 +41,23 @@ Phase 0 of the capability plan: the ways the tool could mislead or hurt its host
   time, with `--gate` for CI. The build now runs it on every change and fails
   when RSS goes over 64 MB, idle CPU over 1%, or scan under 30 MB/s.
 
+## [2.1.1] - 2026-12-08
+
+The review pass over 2.1.0, and the version the application reports.
+
+### Fixed
+- The scanner caps how much of a file it reads, refuses symbolic links and
+  non-regular files, and never presents a hash of a sample as the hash of the
+  whole file.
+- Quarantine restore verifies the recovered bytes against the SHA-256 recorded
+  when the file was taken, stages the write and swaps it in, and keeps a corrupt
+  index instead of replacing it with an empty one.
+- System commands give up after 15 seconds instead of hanging a shield.
+- The firewall command history is capped, so a long-running service does not
+  accumulate every command it ever issued.
+- The phone panel answers with an error page when host state cannot be read,
+  instead of dropping the connection.
+
 ## [2.1.0] - 2026-12-08
 
 Server release. TBD now runs headless, controls the host firewall, and defends

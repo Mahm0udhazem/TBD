@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Command reference
+    url: https://github.com/Mahm0udhazem/TBD/blob/main/docs/CLI.md
+    about: Every headless command, its flags, and its exit codes.
+  - name: Firewall backends
+    url: https://github.com/Mahm0udhazem/TBD/blob/main/docs/FIREWALL.md
+    about: What each backend can and cannot express, and why.
+  - name: Report a vulnerability
+    url: https://github.com/Mahm0udhazem/TBD/security/advisories/new
+    about: Privately, through GitHub advisories. Please do not open a public issue for a security bug.

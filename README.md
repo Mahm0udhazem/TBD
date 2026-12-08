@@ -1,81 +1,109 @@
 # TBD
 
-**Offline endpoint defense for servers and workstations.** Canary traps for
-ransomware, process and connection heuristics, a persistence guard, a
-quarantine vault, and firewall control with a brute-force guard, all running
-locally. No account, no cloud, no telemetry.
+**Offline endpoint defense for servers and workstations.** Ransomware canaries,
+process and connection heuristics, a startup persistence guard, a quarantine
+vault, and firewall control with a brute-force guard. Everything runs on the
+host: no account, no cloud, no telemetry.
 
-The same engines run behind a desktop interface or as a headless service, so a
-512 MB VPS gets the same protection as a laptop without loading a single line of
+The same five shields run behind a desktop interface or as a headless service,
+so a 512 MB VPS gets the same protection as a laptop without importing a line of
 Qt.
 
-![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
-![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)
-![Latest release](https://img.shields.io/github/v/release/Mahm0udhazem/TBD)
+[![build](https://github.com/Mahm0udhazem/TBD/actions/workflows/build.yml/badge.svg)](https://github.com/Mahm0udhazem/TBD/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/Mahm0udhazem/TBD)](https://github.com/Mahm0udhazem/TBD/releases)
+[![license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![python](https://img.shields.io/badge/python-3.9%2B-blue)](https://github.com/Mahm0udhazem/TBD/blob/main/.github/workflows/build.yml)
+[![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)](#firewall-backends)
 
-> TBD is a heuristic defense layer, not an antivirus engine with a vendor lab
-> behind it. Detections are scored heuristics. Try it in a VM first, and keep
-> `auto_kill` off while you test.
+## Try it
 
-## What it does
-
-| | |
-|---|---|
-| **Ransomware canaries** | Decoy files in the folders you choose. A change to the bytes, or a deletion, trips the trap and TBD attributes the write to a process. |
-| **Process behavior** | Scores running processes on command-line patterns and parent lineage, up to four ancestors (Office spawning a shell, `vssadmin delete shadows`, encoded PowerShell). |
-| **Outbound connections** | Flags reverse-shell ports and script hosts opening outbound connections, with optional per-program blocking on Windows. |
-| **Persistence guard** | Reports new autostart entries: registry run keys on Windows, `~/.config/autostart` on Linux, LaunchAgents on macOS. |
-| **File scanner** | Static analysis: section entropy, import tables, ransom-note strings, local hashes and YARA-style rules. No network. |
-| **Live file guard** | Scans a file when it changes, only for types that can execute, and quarantines a match. |
-| **Quarantine vault** | AES-GCM (through the optional Rust core) with the original path recorded, so a false positive can be put back. |
-| **Firewall control** | Rules you can see and delete from the interface: block a port, an address or a program. TBD only ever touches its own rules. |
-| **Brute-force guard** | Reads the authentication log, bans an address after repeated failures, expires the ban on its own. |
-| **Host isolation** | One action drops every network interface; another brings them back. |
-| **WireGuard** | Start and stop tunnel configurations that already exist on the host. |
-| **Local web panel** | Read-only status page for a phone on the same network. Off by default. |
-| **Telegram alerts** | Optional, off by default, and the only feature that sends anything off the host. |
-
-## Screenshots
-
-![Overview](preview/overview_1400x880.png)
-![Network](preview/network_1400x880.png)
-![Processes](preview/processes_1400x880.png)
-
-Light theme, Arabic, and a 420 px window are in `preview/` too. They are
-generated with `python scripts/capture_previews.py --demo` and checked by eye
-before each release.
-
-## Install and run
-
-Desktop:
+Headless: one dependency, no Qt, no root.
 
 ```bash
 git clone https://github.com/Mahm0udhazem/TBD.git
 cd TBD
+python3 -m venv .venv && .venv/bin/pip install psutil
+.venv/bin/python TBD.py doctor
+```
+
+`doctor` says what this host can and cannot back, and exits `1` when something
+would make protection impossible. On a stock Python 3.10 venv it answers in
+about 65 ms.
+
+Desktop:
+
+```bash
 pip install -r requirements.txt
 python TBD.py
 ```
 
-Server, no display, no Qt:
-
-```bash
-python TBD.py status
-sudo python TBD.py run --log /var/log/tbd.log
-```
-
-Or as a service:
-
-```bash
-python TBD.py service print | sudo tee /etc/systemd/system/tbd.service
-sudo systemctl enable --now tbd
-```
+Optional: `pip install watchdog` makes the file guard event driven on installs
+without the Rust core.
 
 Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
 `TBD-x86_64.AppImage` for Linux, `TBD.dmg` for macOS, from the
 [releases page](https://github.com/Mahm0udhazem/TBD/releases).
 
-Firewall rules, network isolation and the brute-force guard need administrator
-or root rights. Without them TBD still runs, and says which parts are off.
+![Overview](preview/overview_1400x880.png)
+
+## What it does
+
+| | |
+|---|---|
+| **Ransomware canaries** | A decoy file planted in each folder you enable. A change to its bytes, or its deletion, trips the trap. TBD then names the process that wrote the most since the last sample, and ends that process when auto-kill is on. |
+| **Process behavior** | Scores every process on command-line flags and parent lineage, up to four ancestors: Office spawning a shell, `vssadmin delete shadows`, encoded PowerShell, script hosts running from temp. At 70/100 it acts. |
+| **Outbound connections** | Flags established connections to known backdoor ports, and any external connection from a script host or shell. On Windows it can block that program's traffic as well. |
+| **Startup persistence** | Reports new autostart entries: Run keys (HKCU and HKLM), the Startup folder, `~/.config/autostart`, LaunchAgents. |
+| **File scanner** | Static analysis with no network: entropy, PE sections and import table, ransom-note strings, script flags, local SHA-256 hashes, ASCII patterns, YARA-style rules through the Rust core. Files over 64 MB are sampled and the result says so. Symbolic links are refused. |
+| **Live file guard** | Reacts to a changed file of a type that can execute, scans it once, and quarantines a match when auto-kill is on. Uses OS change events where they exist, and a 30 second sweep where they do not. |
+| **Quarantine vault** | Keeps the original path. Restore verifies the bytes against the SHA-256 recorded when the file was taken and swaps the file into place. AES-GCM when the Rust core is installed, fixed-XOR obfuscation when it is not. |
+| **Signed definitions** | `tbd update install` checks an Ed25519 signature over a bundle before anything is unpacked, installs it atomically, and keeps the previous set for `tbd update rollback`. The public key is pinned in the code and is empty until a release key exists, so installs are refused today. |
+| **Firewall control** | Rules you can list and delete: block a port, an address or (on Windows) a program. TBD only ever touches rules it created. |
+| **Brute-force guard** | Reads the authentication log, bans an address after 5 failures in 10 minutes, expires the ban after 60. Never bans loopback, private or link-local addresses. |
+| **Host isolation** | One action drops every network interface, another brings them back. |
+| **WireGuard** | Starts and stops tunnel configurations that already exist on the host. |
+| **Local web panel** | Read-only status page for a phone on the same network, token in the path, private addresses only. Off by default. |
+| **Telegram alerts** | Optional, off by default, and the only feature that sends anything about this host off it. The blocklist sync is a download you start yourself. |
+
+Detection only is the default. A hit is reported and nothing is killed or quarantined unless you ask for it, with `--autokill` on `tbd run` or the switch in the desktop app. One heuristic false positive that ends a production process is worse than the threat it guessed at.
+
+## How it decides
+
+- **Processes.** Command-line patterns for LOLBins (`certutil -urlcache`,
+  `mshta javascript:`, `regsvr32 /i:scrobj.dll`), a parent-child table for
+  Office and PDF readers, execution from a temp directory with hidden window
+  flags, and a four-deep ancestor walk. Each match adds to a score out of 100.
+- **Files.** Section entropy above 7.2, known packer section names, imports from
+  `VirtualAllocEx`/`CreateRemoteThread`/`CryptEncrypt` families, ransom-note
+  phrases, and script invocation flags. Thresholds move with the sensitivity
+  setting: Normal calls 60 malicious, High 50, Strict 40.
+- **Canaries.** The decoy is named to sort first in a directory listing, which
+  is what a ransomware walker reaches first. Integrity is a SHA-256 compare,
+  and the entropy change is reported with the alert.
+- **Bans.** Sliding window over the auth log the host already writes, so a
+  failed login that the host did not record cannot be counted.
+
+## Numbers instead of adjectives
+
+- `python -m pytest tests -q`: 82 tests on the current main, about 1.4 s, no
+display, no root.
+- CI runs the suite on Python 3.10 and 3.12, then `tbd bench --gate` on every
+  push. The build fails if idle RSS passes 64 MB, idle CPU passes 1%, or scan
+  throughput drops under 30 MB/s.
+- `tbd bench` on a single-core container with Python 3.10: 22 MB RSS, 0.0% idle
+  CPU, 55 MB/s scan, 0.7 ms per file.
+- `tbd status` from a clean venv: 65 ms, about 20 MB RSS.
+
+Run `tbd bench` on the host you care about. The number that matters is the one
+your machine prints, not ours.
+
+## Screenshots
+
+![Network](preview/network_1400x880.png)
+![Processes](preview/processes_1400x880.png)
+
+Light theme, Arabic, and a 420 px window are in `preview/`. They are generated
+from the real interface with `python scripts/capture_previews.py --demo`.
 
 ## Headless commands
 
@@ -86,6 +114,8 @@ tbd status                        what is running, what was blocked
 tbd run [--log FILE] [--autokill] protect the host until stopped
 tbd scan PATH [PATH ...]          static analysis, exit 1 on a malicious hit
                                   --exclude GLOB, --limit N
+tbd update status|check|install|rollback
+                                  signed definition bundles
 tbd firewall status|rules         firewall state and TBD rules
 tbd firewall add --direction in --port 22 --address 1.2.3.4
 tbd firewall on|off               hook or unhook the TBD chains
@@ -98,8 +128,9 @@ tbd panel status|start|token
 tbd service print                 a systemd unit
 ```
 
-`--dry-run` on `tbd firewall` prints the exact command without running it.
-See [docs/CLI.md](docs/CLI.md) for the full reference.
+`--dry-run` on `tbd firewall` prints the exact command without running it, and
+skips the root check so you can read it first. Every command takes `--json`
+where the output has structure. Full reference: [docs/CLI.md](docs/CLI.md).
 
 ## Firewall backends
 
@@ -113,61 +144,66 @@ Linux and macOS run a blocklist: their default policy is to allow, so an allow
 rule would do nothing. The interface says so instead of writing a rule that
 cannot work. Details in [docs/FIREWALL.md](docs/FIREWALL.md).
 
-## How the canary trick works
+## Limits
 
-Ransomware walks folders in order and encrypts what it finds. The decoy is
-named to sort first. When it is touched, TBD compares the bytes, measures the
-entropy change, and looks for the process that wrote the most during the last
-poll window. If `auto_kill` is on, that process is ended.
+These are the honest edges of the design, not a disclaimer paragraph.
 
-## What TBD is not
+- **Not a kernel driver.** Process, connection and persistence checks are
+  userland polling. A rootkit that hides from `psutil` is invisible to them.
+  The file guard uses OS change events where it can and a 30 second sweep where
+  it cannot.
+- **Not a signature vendor.** The bundled set is 1 hash, 10 ASCII patterns and
+  5 rules. There is no vendor lab, and the update path is in place but has no
+  release key yet, so `tbd update install` refuses every bundle until one is
+  pinned. Detections are scored heuristics, and heuristics have false positives:
+  that is why killing and quarantining are off by default.
+- **The blocklist needs an abuse.ch Auth-Key.** Since 21 October 2026 their file
+  exports answer HTTP 410 without one. Set `TBD_ABUSE_KEY` (or
+  `feeds.auth_key`) and the header is sent for you. Without a key, a sync only
+  caches what the keyless source returns, which today is a handful of IPs. A
+  sync that would halve the cache is refused rather than written.
+- **Quarantine is not always encrypted.** With the optional Rust core it is
+  AES-GCM. Without it, a fixed XOR mask that stops execution but is obfuscation,
+  not encryption, and the key file sits next to the vault.
+- **Linux and macOS are IPv4 only.** Address rules build `iptables` and `pf`
+  rules; `ip6tables` is not touched. IPv6 failures are recognised and reported,
+  not banned.
+- **macOS rules do not survive a reboot on their own.** `pf` only evaluates an
+  anchor that `/etc/pf.conf` references. TBD does not edit that file; add the
+  two lines from [docs/FIREWALL.md](docs/FIREWALL.md) once.
+- **Windows specifics.** The brute-force reader needs an elevated shell for
+  event 4625, and the Windows and macOS firewall backends are covered by tests
+  on their generated command lines only, never executed in CI.
+- **The panel is read-only** and answers private addresses only. It is a status
+  view for your phone, not a remote control.
+- **Not an antivirus replacement.** Run it in a VM first, on a machine you can
+  rebuild.
 
-- Not a kernel driver. Detection is userland polling, not ETW, auditd or
-  Endpoint Security events. A rootkit that hides itself from `psutil` is
-  invisible to it.
-- Not a signature vendor. The bundled hash list is tiny on purpose; the point
-  is detection without one.
-- Not a VPN service. It starts tunnels that already exist and does not create
-  keys or run a server.
-- Not a mobile app. The desktop build is PySide6; Android and iOS need separate
-  native applications, which the roadmap keeps as separate work.
+## Help wanted
 
-## Layout
+The [roadmap](ROADMAP.md) is the long version. The short list of work that is
+open right now:
 
-```
-TBD/
-├── core/                 detection, response, firewall, headless CLI
-│   ├── engines.py        builds and runs the shields
-│   ├── firewall.py       firewall backends, TBD rules only
-│   ├── intrusion.py      brute-force guard
-│   ├── cli.py            headless commands
-│   └── ...
-├── ui/
-│   ├── app.py            Qt bridge
-│   └── qml/              interface, English and Arabic (RTL)
-├── native/               optional Rust core: entropy, PE, rules, AES-GCM
-├── tests/                pytest suite, runs without a display
-├── docs/                 CLI and firewall reference
-├── packaging/            systemd unit
-└── TBD.py                entry point, desktop or headless
-```
+- **macOS:** make the `pf` anchor survive a reboot, with consent and a backup.
+- **Linux:** IPv6 address rules through `ip6tables`, without changing the IPv4
+  command lines.
+- **Event sources:** ETW on Windows, auditd or eBPF on Linux, Endpoint Security
+  on macOS, keeping the polling engines as the fallback.
 
-## Tests
-
-```bash
-pip install pytest
-python -m pytest tests -q
-```
-
-The suite covers the firewall command builders, settings migration, the
-brute-force parser, the scanner, the blocklist cache and the CLI. The Windows
-and macOS firewall paths are checked by inspecting the commands they generate;
-they are not executed in CI, and this file does not pretend otherwise.
+Issues labelled `good first issue` name the files to touch and the acceptance
+criteria, so you can finish one without waiting for a reply. If you want to
+work on something bigger, open an issue with the case first and we will scope
+it together.
 
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the
-setup and the house rules.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the house rules and what a
+reviewable pull request looks like. Bug reports and rule ideas are as welcome as
+code.
+
+No bought stars, no bot accounts, no synthetic commits. If you find a claim in
+this README that the code does not support, that is a bug in the README and we
+want the issue.
 
 ## License
 

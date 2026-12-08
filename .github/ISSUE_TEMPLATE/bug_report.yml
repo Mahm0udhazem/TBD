@@ -1,0 +1,93 @@
+name: Bug report
+description: Something behaved differently from what the code or the docs say it does.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. TBD runs with elevated rights and can end
+        processes, so a bug report is worth more with the exact output than with
+        a description of it.
+
+        If this is a security vulnerability, stop here and use the Security tab
+        instead: [SECURITY.md](https://github.com/Mahm0udhazem/TBD/blob/main/.github/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: TBD version
+      description: Output of `python TBD.py --version`.
+      placeholder: "TBD 2.1.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: how
+    attributes:
+      label: How are you running it
+      options:
+        - Desktop interface (python TBD.py)
+        - Headless (tbd run)
+        - systemd service
+        - One command only (doctor, scan, firewall, ...)
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS and version
+      placeholder: "Ubuntu 24.04, Windows 11, macOS 15.2"
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Output of `python --version`.
+      placeholder: "3.10.12"
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `tbd doctor`
+      description: Paste it whole, including the lines that pass.
+      render: shell
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The actual behaviour, including any log line or alert text.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+      description: Quote the README, the docs or the interface text if that is what misled you.
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. tbd canary plant
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you file
+      options:
+        - label: I looked for an existing issue that covers this
+        - label: This is not a security vulnerability (those go to the Security tab)
+        - label: For anything that ends processes or changes firewall rules, I tested on a machine I can rebuild
