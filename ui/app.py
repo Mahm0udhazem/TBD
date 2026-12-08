@@ -131,9 +131,15 @@ class Bridge(QObject):
         self._process_timer.timeout.connect(self.refreshProcesses)
         self._process_timer.start(self._process_interval())
 
+        # One firewall state read on Windows is two PowerShell processes that
+        # each load the NetSecurity module: about 2.6 s of CPU per read on a
+        # runner, and the same shape on a slow laptop. Polling that every few
+        # seconds is what a "light" tool must not do, so the cadence follows the
+        # page: the Network page is the only one that needs it fresh, and
+        # everything else gets a minute.
         self._firewall_timer = QTimer(self)
         self._firewall_timer.timeout.connect(self.refreshNetwork)
-        self._firewall_timer.start(15000)
+        self._firewall_timer.start(self._firewall_interval())
 
         self.refreshQuarantine()
 
@@ -443,6 +449,7 @@ class Bridge(QObject):
         elif name == "quarantine":
             self.refreshQuarantine()
         self._process_timer.setInterval(self._process_interval())
+        self._firewall_timer.setInterval(self._firewall_interval())
 
     @Slot(str, bool)
     def setShield(self, key, enabled):
@@ -629,6 +636,10 @@ class Bridge(QObject):
             self.refreshQuarantine()
 
     # ------------------------------------------------------------- network ---
+    def _firewall_interval(self) -> int:
+        """How often the firewall state is re-read, in milliseconds."""
+        return 15_000 if self._page == "network" else 60_000
+
     @Slot()
     def refreshNetwork(self):
         """Read the host firewall without touching the interface thread.
@@ -936,6 +947,7 @@ class Bridge(QObject):
         )
         self._stats_timer.setInterval(int(float(self.config.get("telemetry_seconds", 2.0)) * 1000))
         self._process_timer.setInterval(self._process_interval())
+        self._firewall_timer.setInterval(self._firewall_interval())
         self.statsChanged.emit()
         self.themeChanged.emit()
 

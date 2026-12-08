@@ -134,7 +134,7 @@ jobs:
           $burned = $proc.TotalProcessorTime.TotalSeconds - $cpuBefore
           $rss = [math]::Round($proc.WorkingSet64 / 1MB, 1)
           Write-Host "20 s later: responding, cpu used $([math]::Round($burned,2))s, rss ${rss} MB"
-          if ($burned -gt 12) { throw "TBD burned $([math]::Round($burned,1))s of CPU in 20 s of sitting still." }
+          if ($burned -gt 9) { throw "TBD burned $([math]::Round($burned,1))s of CPU in 20 s of sitting still." }
           if ($rss -gt 400) { throw "TBD held ${rss} MB at rest." }
 
           # A PowerShell child is expected now and then: the firewall state is
@@ -173,8 +173,11 @@ jobs:
           }
           $vf = Join-Path $env:TEMP 'tbd-version.txt'
           if (Test-Path $vf) { Remove-Item $vf }
-          & $exe --version-file $vf
-          if (-not (Test-Path $vf)) { throw "The built binary did not report its own version." }
+          # Start-Process, not the call operator: this is a windowed binary, so
+          # PowerShell starts it and carries on without waiting, and the file
+          # would be read before the app ever wrote it.
+          $vproc = Start-Process -FilePath $exe -ArgumentList '--version-file', $vf -PassThru -Wait
+          if (-not (Test-Path $vf)) { throw "The built binary did not report its own version (exit $($vproc.ExitCode))." }
           $built = (Get-Content $vf -Raw).Trim()
           Write-Host "artifact reports version $built, tree says $expected"
           if ($built -ne $expected) { throw "The artifact reports $built but the tree says $expected." }
