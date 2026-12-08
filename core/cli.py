@@ -594,6 +594,12 @@ def cmd_doctor(args) -> int:
     else:
         add("telegram", "info", "not configured")
 
+    bundle_path = ""
+    if getattr(args, "bundle", ""):
+        from core import diagnostics
+
+        bundle_path = diagnostics.build(args.bundle, log_path=getattr(args, "log", ""))
+
     failures = [item for item in checks if item["status"] == "fail"]
     payload = {
         "ok": not failures,
@@ -604,6 +610,10 @@ def cmd_doctor(args) -> int:
     for item in checks:
         lines.append(f"  {item['status'].upper():5} {item['check']:<14} {item['detail']}")
     lines.append("")
+    if bundle_path:
+        lines.append("")
+        lines.append(f"Support bundle written to {bundle_path}")
+        lines.append("Secrets are replaced with [removed]; it is safe to send.")
     if failures:
         lines.append(f"{len(failures)} blocking problem(s). Fix those before "
                      f"trusting this host to TBD.")
@@ -842,6 +852,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", help="check this host before trusting it")
     doctor.add_argument("--json", action="store_true")
+    doctor.add_argument("--bundle", default="", metavar="PATH",
+                        help="also write a redacted support bundle here")
+    doctor.add_argument("--log", default="", help="include the tail of this log file")
     doctor.add_argument("--lightweight", action="store_true")
     doctor.set_defaults(func=cmd_doctor)
 

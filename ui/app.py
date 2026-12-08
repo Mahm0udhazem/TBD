@@ -885,9 +885,23 @@ def _human_size(size) -> str:
 
 
 def main():
+    import tempfile
+
+    from PySide6.QtCore import QLockFile
+
     from core.privilege import ensure_privileges
 
     if not ensure_privileges():
+        return 0
+
+    # One copy only. Two copies means two sets of shields on the same host and
+    # two writers on the same settings file, which is how a user ends up with a
+    # machine that behaves differently every boot.
+    lock = QLockFile(str(Path(tempfile.gettempdir()) / "tbd-instance.lock"))
+    lock.setStaleLockTime(30_000)
+    if not lock.tryLock(100):
+        print("TBD is already running. Only one copy can hold the shields.",
+              file=sys.stderr)
         return 0
 
     app = QGuiApplication(sys.argv)
