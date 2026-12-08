@@ -291,7 +291,10 @@ jobs:
     # build, so the release verdict rests on the two artifacts that were built
     # and smoke-tested. macOS still runs and still reports; it just cannot
     # block a release by failing to start.
-    if: ${{ inputs.publish }}
+    # !cancelled() rather than a plain condition: a dependent job is skipped
+    # when a job it needs fails, so without this a macOS queue timeout would
+    # silently suppress the release even though Windows and Linux were green.
+    if: ${{ !cancelled() && inputs.publish && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
