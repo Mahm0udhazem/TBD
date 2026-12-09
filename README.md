@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="112" height="112" alt="TBD">
+</p>
+
 # TBD
 
 **Offline endpoint defense for servers and workstations.** Ransomware canaries,

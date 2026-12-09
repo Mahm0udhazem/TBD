@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 
 import psutil
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
 from core.engines import EngineHost
@@ -1054,6 +1054,13 @@ def main():
     base = Path(__file__).resolve().parent.parent
     if getattr(sys, "frozen", False):
         base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+
+    # Window and taskbar icon. Windows picks it up from the executable, but a
+    # source checkout, the AppImage and macOS have no embedded icon, so set it
+    # here from the same asset the installer and the header use.
+    icon_file = base / "assets" / ("icon.ico" if os.name == "nt" else "logo.png")
+    if icon_file.exists():
+        app.setWindowIcon(QIcon(str(icon_file)))
 
     engine = QQmlApplicationEngine()
     bridge = Bridge()
