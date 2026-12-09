@@ -80,6 +80,7 @@ class Bridge(QObject):
         self._last_scan_at = ""
         self._scanning = False
         self._telemetry = {"cpu": 0.0, "ram": 0.0, "disk": 0.0}
+        self._telemetry_failed = False
         self._status = "protected"
         self._stopped_by_user = False
         self._fw_busy = False
@@ -517,8 +518,12 @@ class Bridge(QObject):
             rows = []
             try:
                 blocked = self.firewall.blocked_programs()
-            except Exception:
+            except Exception as exc:
+                # Not fatal, but not silent either: without the list the table
+                # shows blocked programs as ordinary ones, so say so in the log.
                 blocked = set()
+                self._log("ERROR", "The blocked-program list could not be read, so "
+                                   "the table does not mark them: " + str(exc))
             try:
                 for process in psutil.process_iter(
                     ["pid", "name", "cpu_percent", "memory_percent"]
@@ -536,8 +541,11 @@ class Bridge(QObject):
                         })
                     except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                         continue
-            except Exception:
-                pass
+            except Exception as exc:
+                # The pass stopped early. Keep what was gathered and tell the
+                # person, because a short list looks exactly like a quiet host.
+                self._log("ERROR", "The process table stopped early: " + str(exc))
+                self.toast.emit("ERROR", "The process list is incomplete: " + str(exc))
             rows.sort(key=lambda item: (-item["score"], -item["cpu"]))
             self._queue.put(("processes", rows[:120]))
 
@@ -995,8 +1003,15 @@ class Bridge(QObject):
                 "ram": round(psutil.virtual_memory().percent, 1),
                 "disk": round(psutil.disk_usage("/" if os.name != "nt" else "C:\\").percent, 1),
             }
-        except Exception:
-            pass
+        except Exception as exc:
+            # Freezing the numbers silently is the worst outcome: the window
+            # keeps showing the last good figures as if they were current. Say
+            # it once, not once per tick.
+            if not self._telemetry_failed:
+                self._telemetry_failed = True
+                self._log("ERROR", "Host statistics stopped updating: " + str(exc))
+        else:
+            self._telemetry_failed = False
         running = sum(1 for value in self.host.status().values() if value)
         if running == 0:
             self._status = "paused"
