@@ -150,12 +150,30 @@ python TBD.py quarantine delete <id>
 ## canary
 
 ```
-python TBD.py canary plant
-python TBD.py canary clean
+python TBD.py canary plant [--json]
+python TBD.py canary clean [--json]
 ```
 
-Plants or removes the decoy files in the configured folders. Useful to check
-permissions before you rely on the ransomware shield.
+Plants the decoy `!00_tbd_sentinel_decoy.docx` in the configured folders, or
+removes it. Useful to check permissions before you rely on the ransomware
+shield.
+
+`clean` deletes the decoy by name from each configured folder and never writes
+it first, so it also clears a decoy left behind by an earlier run, or by a
+`tbd run` that was killed. One line per folder says what happened: `removed`,
+`absent` (there was nothing there, which includes a folder that does not
+exist), or `failed` with the OS error, so a `PermissionError` on Windows still
+reads as a locked file. Exit `0` when the folders are clean afterwards, `1`
+when a decoy is still there.
+
+`clean` refuses to run while a shield is up, `tbd run` or the desktop app,
+because the monitor reads a vanished decoy as tampering: it alerts and writes
+the decoy back. Stop the shield first, which removes its own decoys on the way
+out. The refusal exits `2`.
+
+`plant` names the folders it could not write and exits `1` in that case. Both
+commands take `--json`, which returns `action`, `canary`, `ok`, `counts` and a
+`directories` array with one `{dir, path, status, error}` entry per folder.
 
 ## vpn
 

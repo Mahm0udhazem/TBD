@@ -22,6 +22,20 @@ class RansomwareShield:
         b"TBD_BEHAVIORAL_CANARY_ACTIVE_INTEGRITY_CHECK_SECURE_DOCUMENT_PAYLOAD_V2" * 50
     )
 
+    # What happened to one folder. "absent" is a fact about the disk and not a
+    # failure: a folder that never held a decoy, or never existed, must not turn
+    # `tbd canary clean` into an error on a healthy host.
+    CANARY_PLANTED = "planted"
+    CANARY_REMOVED = "removed"
+    CANARY_ABSENT = "absent"
+    CANARY_FAILED = "failed"
+
+    # The command lines that own shields on this host: `tbd run`, and the
+    # desktop app, which is launched with no arguments at all. There is no pid
+    # file for either, so a command line is what a removal can check.
+    ENTRY_POINT_NAMES = {"tbd", "tbd.exe", "tbd.py", "tbd.pyw"}
+    SHIELD_SUBCOMMANDS = {"run"}
+
     SYSTEM_CRITICAL_NAMES = {
         "system", "system idle process", "registry", "smss.exe", "csrss.exe",
         "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
@@ -95,28 +109,133 @@ class RansomwareShield:
                 entropy -= probability * math.log2(probability)
         return entropy
 
-    def plant_canaries(self):
+    def plant_canaries(self) -> list:
+        """Write a decoy into every target folder, and report each folder.
+
+        One dict per folder: {"dir", "path", "status", "error"}, with status
+        "planted" or "failed". A folder that could not be written is reported
+        rather than dropped: a plant nobody hears about is how a clean came to
+        report success it had not earned.
+        """
         self.canaries.clear()
+        outcomes = []
         for directory in self.target_dirs:
+            directory = Path(str(directory)).expanduser()
+            canary_path = directory / self.CANARY_NAME
+            outcome = self._outcome(directory, canary_path, self.CANARY_PLANTED)
             try:
                 directory.mkdir(parents=True, exist_ok=True)
-                canary_path = directory / self.CANARY_NAME
                 canary_path.write_bytes(self.CANARY_CONTENT)
                 self.canaries[canary_path] = {
                     "hash": self.canary_original_hash,
                     "mtime": canary_path.stat().st_mtime,
                 }
-            except Exception:
-                pass
+            except OSError as exc:
+                outcome["status"] = self.CANARY_FAILED
+                outcome["error"] = self._describe_os_error(exc)
+            outcomes.append(outcome)
+        return outcomes
 
-    def clean_canaries(self):
-        for canary_path in list(self.canaries.keys()):
-            try:
-                if canary_path.exists():
-                    canary_path.unlink()
-            except Exception:
-                pass
+    def remove_canaries(self, dirs: list = None) -> list:
+        """Delete the decoy by name from every target folder, whatever planted it.
+
+        This reads no in-memory state on purpose. A decoy left behind by an
+        earlier run, or by a `tbd run` that was killed, is in no registry this
+        process holds, so the registry cannot decide whether a removal happened.
+        The folder list and CANARY_NAME are the only inputs.
+
+        Statuses: "removed", "absent" (there was no decoy to delete), or
+        "failed" with the OS text in "error".
+
+        A shield that is running treats a vanished decoy as tampering and writes
+        it straight back, so a caller checks running_shield_processes() first.
+        `tbd canary clean` refuses while one is up.
+        """
+        outcomes = []
+        for directory in (self.target_dirs if dirs is None else dirs):
+            directory = Path(str(directory)).expanduser()
+            outcomes.append(self._remove_decoy(directory, directory / self.CANARY_NAME))
+        return outcomes
+
+    def clean_canaries(self) -> list:
+        """Remove the decoys this process planted, and forget them.
+
+        Only for the shield's own files, whose paths it holds. A decoy from an
+        earlier run is in no registry, which is why `tbd canary clean` goes
+        through remove_canaries() and not this.
+        """
+        outcomes = [self._remove_decoy(path.parent, path) for path in list(self.canaries)]
         self.canaries.clear()
+        return outcomes
+
+    def _remove_decoy(self, directory: Path, canary_path: Path) -> dict:
+        outcome = self._outcome(directory, canary_path, self.CANARY_ABSENT)
+        try:
+            present = canary_path.exists() or canary_path.is_symlink()
+            canary_path.unlink(missing_ok=True)
+            outcome["status"] = self.CANARY_REMOVED if present else self.CANARY_ABSENT
+        except OSError as exc:
+            outcome["status"] = self.CANARY_FAILED
+            outcome["error"] = self._describe_os_error(exc)
+        return outcome
+
+    @staticmethod
+    def _outcome(directory: Path, canary_path: Path, status: str) -> dict:
+        return {"dir": str(directory), "path": str(canary_path),
+                "status": status, "error": None}
+
+    @staticmethod
+    def _describe_os_error(exc: OSError) -> str:
+        """Keep the OS text: on Windows a PermissionError here means a locked file."""
+        name = type(exc).__name__
+        detail = str(exc).strip() or (exc.strerror or "")
+        return f"{name}: {detail}" if detail else name
+
+    @classmethod
+    def command_owns_shields(cls, cmdline: list) -> bool:
+        """Does this command line start something that plants canary decoys?
+
+        `tbd run` and the desktop app (no arguments) do. `tbd scan`,
+        `tbd canary clean` and `tbd --version` do not.
+        """
+        entry = None
+        for index, part in enumerate(cmdline):
+            if os.path.basename(str(part)).lower() in cls.ENTRY_POINT_NAMES:
+                entry = index
+                break
+        if entry is None:
+            return False
+        rest = [str(part) for part in cmdline[entry + 1:]]
+        positional = [part for part in rest if not part.startswith("-")]
+        if positional:
+            return positional[0].lower() in cls.SHIELD_SUBCOMMANDS
+        # No arguments at all is the desktop app. A bare flag is the headless
+        # parser, which prints and exits.
+        return not rest
+
+    @classmethod
+    def running_shield_processes(cls) -> list:
+        """Other processes on this host that are running the canary shield.
+
+        There is no pid file for `tbd run`, and the desktop app's QLockFile is
+        Qt's own and says nothing about shields, so command lines are the only
+        cross-process signal available. That also means a shield in another
+        container or namespace is invisible here.
+        """
+        found = []
+        own_pid = os.getpid()
+        for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+            try:
+                pid = proc.info.get("pid")
+                if not pid or pid == own_pid:
+                    continue
+                cmdline = proc.info.get("cmdline") or []
+                if cls.command_owns_shields(cmdline):
+                    name = proc.info.get("name") or os.path.basename(str(cmdline[0]))
+                    found.append({"pid": pid, "name": name})
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+        return found
 
     def _refresh_io_baseline(self):
         snapshot = {}

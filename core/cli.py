@@ -523,6 +523,20 @@ def cmd_quarantine(args) -> int:
     return 0
 
 
+def _count_outcomes(outcomes: list) -> dict:
+    counts = {}
+    for item in outcomes:
+        counts[item["status"]] = counts.get(item["status"], 0) + 1
+    return counts
+
+
+def _outcome_line(item: dict) -> str:
+    line = f"  {item['status']:<8} {item['dir']}"
+    if item.get("error"):
+        line += f"  {item['error']}"
+    return line
+
+
 def cmd_canary(args) -> int:
     from core.ransomware_shield import RansomwareShield
 
@@ -531,16 +545,50 @@ def cmd_canary(args) -> int:
         enabled_locations=settings["canary_locations"],
         extra_dirs=settings.get("canary_extra_dirs", []),
     )
+
     if args.action == "clean":
-        shield.plant_canaries()
-        shield.clean_canaries()
-        print("Canaries removed.")
-        return 0
-    shield.plant_canaries()
-    print(f"Planted {shield.get_canary_count()} canary file(s).")
-    for path in shield.canaries:
-        print("  " + str(path))
-    return 0
+        running = shield.running_shield_processes()
+        if running:
+            # A running monitor reads a vanished decoy as tampering: it alerts
+            # and writes the decoy back. Removing files under it would raise a
+            # false alarm and race the re-plant, so say what to do instead.
+            who = ", ".join(f"{item['name']} (PID {item['pid']})" for item in running)
+            payload = {"action": "clean", "canary": shield.CANARY_NAME, "ok": False,
+                       "refused": True, "reason": "a shield is running",
+                       "shields": running, "directories": [], "counts": {}}
+            _emit(payload, args.json, [
+                f"Refusing to clean: a shield is running ({who}).",
+                "Stop it first, then run this again. The shield removes its own "
+                "decoys when it stops.",
+            ])
+            return 2
+        outcomes = shield.remove_canaries()
+        counts = _count_outcomes(outcomes)
+        ok = not counts.get("failed")
+        lines = [f"Canary {shield.CANARY_NAME}"]
+        lines += [_outcome_line(item) for item in outcomes]
+        summary = (f"{counts.get('removed', 0)} removed, "
+                   f"{counts.get('absent', 0)} absent")
+        if counts.get("failed"):
+            summary += f", {counts['failed']} could not be removed"
+        lines.append(summary)
+        if not ok:
+            lines.append("A decoy is still on disk in the folders marked failed.")
+        _emit({"action": "clean", "canary": shield.CANARY_NAME, "ok": ok,
+               "directories": outcomes, "counts": counts}, args.json, lines)
+        return 0 if ok else 1
+
+    outcomes = shield.plant_canaries()
+    counts = _count_outcomes(outcomes)
+    lines = [f"Planted {counts.get('planted', 0)} canary file(s)."]
+    lines += ["  " + item["path"] for item in outcomes
+              if item["status"] == RansomwareShield.CANARY_PLANTED]
+    lines += [f"  could not plant  {item['dir']}  {item['error']}" for item in outcomes
+              if item["status"] == RansomwareShield.CANARY_FAILED]
+    _emit({"action": "plant", "canary": shield.CANARY_NAME,
+           "ok": not counts.get("failed"), "directories": outcomes,
+           "counts": counts}, args.json, lines)
+    return 0 if not counts.get("failed") else 1
 
 
 def cmd_feed(args) -> int:
@@ -989,6 +1037,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     canary = sub.add_parser("canary", help="plant or remove decoy files")
     canary.add_argument("action", nargs="?", default="plant", choices=["plant", "clean"])
+    canary.add_argument("--json", action="store_true")
     canary.set_defaults(func=cmd_canary)
 
     feed = sub.add_parser("feed", help="blocklist cache")
