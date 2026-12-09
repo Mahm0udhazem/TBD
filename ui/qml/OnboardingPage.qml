@@ -145,8 +145,10 @@ Rectangle {
                         onToggled: page.cfg.auto_start = checked
                     }
                 }
+                Divider { Layout.topMargin: 6 }
                 Label {
                     Layout.fillWidth: true
+                    Layout.topMargin: 2
                     text: bridge.strings.ob_protection_title
                     color: Theme.text
                     font.pixelSize: Theme.fontBody
@@ -162,7 +164,7 @@ Rectangle {
                 Label {
                     Layout.fillWidth: true
                     text: bridge.strings.ob_note
-                    color: Theme.faint
+                    color: Theme.muted
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.WordWrap
                 }
