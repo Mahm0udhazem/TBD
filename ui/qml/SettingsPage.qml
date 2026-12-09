@@ -185,7 +185,10 @@ ScrollView {
                     Row {
                         title: bridge.strings.set_model
                         description: bridge.strings.set_model_desc
-                        footnote: bridge.strings.set_model_numbers
+                        // The reason wins over the numbers: a switch that is on
+                        // and producing nothing has to say so here.
+                        footnote: bridge.mlStatus !== "" ? bridge.mlStatus
+                                                          : bridge.strings.set_model_numbers
                         Toggle {
                             checked: page.cfg.use_ml_model === true
                             onToggled: page.cfg.use_ml_model = checked

@@ -113,3 +113,43 @@ def test_score_appears_as_evidence_and_leaves_the_verdict_alone():
     assert 0.0 <= with_model["ml"]["score"] <= 1.0
     assert with_model["ml"]["model"] == "EMBER-2018 PE classifier"
     assert any("Model score" in line for line in with_model["signals"]["ml_model"])
+
+
+def test_a_scan_says_why_there_is_no_model_line(tmp_path, monkeypatch):
+    """A switch that is on and producing nothing must not read as a clean result."""
+    from contextlib import redirect_stdout
+    import io
+
+    from core import cli as cli_module
+    from core.settings_manager import DEFAULT_SETTINGS, SettingsManager
+
+    # The scan reads its own settings, so the setting has to be on where it
+    # looks rather than only in the engine.
+    monkeypatch.setattr(SettingsManager, "load_settings",
+                        lambda self: dict(DEFAULT_SETTINGS, use_ml_model=True))
+    engine.reset()
+    monkeypatch.setattr(engine, "unavailable_reason",
+                        lambda: "the model needs numpy and LIEF")
+    target = tmp_path / "note.txt"
+    target.write_text("hello\n" * 40)
+
+    out = io.StringIO()
+    with redirect_stdout(out):
+        cli_module.main(["scan", str(target)])
+    text = out.getvalue()
+    assert "not available for this scan" in text
+    assert "the model needs numpy and LIEF" in text
+    assert "Model scored" not in text
+    engine.reset()
+
+
+def test_the_reason_names_numpy_when_it_is_missing(monkeypatch):
+    """Before this, a missing numpy produced a silent None from score_bytes and
+    the settings row had nothing to show."""
+    import sys
+
+    engine.reset()
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    reason = engine.probe_dependencies()
+    assert reason and "numpy" in reason
+    engine.reset()

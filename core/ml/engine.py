@@ -41,11 +41,33 @@ def is_enabled():
     return bool(_state["enabled"])
 
 
+def probe_dependencies():
+    """None when scoring can work, or the reason it cannot.
+
+    Checked before a scan rather than during one: the tree model itself needs
+    nothing but the standard library, so a missing numpy only showed up as a
+    silent None from score_bytes, and the settings row had nothing to report.
+    """
+    try:
+        import numpy  # noqa: F401
+    except ImportError as exc:
+        return "the model needs numpy (%s)" % exc
+    try:
+        from core.ml import pefeatures  # noqa: F401
+    except ImportError as exc:
+        return "the model needs numpy (%s)" % exc
+    return None
+
+
 def _load():
     with _lock:
         if _state["loaded"]:
             return _state["model"]
         _state["loaded"] = True
+        reason = probe_dependencies()
+        if reason:
+            _state["error"] = reason
+            return None
         try:
             from core.ml.scorer import TreeModel
             _state["model"] = TreeModel(str(MODEL_PATH))

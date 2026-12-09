@@ -476,11 +476,17 @@ def cmd_scan(args) -> int:
             mark = " (sampled)" if item.get("sampled") else ""
             print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}{mark}")
         if ml_engine.is_enabled():
-            print(
-                f"Model scored {model_hits} of {scanned} file(s) at or above "
-                f"{ml_engine.ATTENTION_SCORE:.2f}. The score is context: it never "
-                "flags or quarantines a file on its own."
-            )
+            reason = ml_engine.unavailable_reason()
+            if reason:
+                # "Scored 0 of N" here would read as a clean result from a model
+                # that never ran.
+                print(f"Model score: not available for this scan - {reason}.")
+            else:
+                print(
+                    f"Model scored {model_hits} of {scanned} file(s) at or above "
+                    f"{ml_engine.ATTENTION_SCORE:.2f}. The score is context: it never "
+                    "flags or quarantines a file on its own."
+                )
     # The refusal line goes to stderr on both paths: a scan is not a clean
     # result, and the exit code has to stay 0 so a pipeline keeps working.
     # Thousands of paths would be noise here; --json carries every one of them.

@@ -226,6 +226,20 @@ class Bridge(QObject):
         return build_state(self.host)["uptime"]
 
     @Property(str, notify=statsChanged)
+    def mlStatus(self):
+        """Why the model is producing no scores, or "" when it is fine.
+
+        The settings row promises that a missing dependency says why, so the
+        row has to be a place that actually shows it.
+        """
+        from core.ml import engine as ml_engine
+
+        if not ml_engine.is_enabled():
+            return ""
+        reason = ml_engine.unavailable_reason()
+        return ("Not scoring: " + reason) if reason else ""
+
+    @Property(str, notify=statsChanged)
     def statusKey(self):
         return self._status
 

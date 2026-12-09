@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because it has never run against a real machine's files.
 
 ### Fixed
+- The static model score needs numpy, not numpy and LIEF: LIEF is used when it
+  is present and skipped when it is not, and both paths gave the same score on a
+  57 MB installer. The settings sentence said otherwise.
+- "Without them the setting does nothing and says why" was a promise nothing
+  kept: `unavailable_reason()` was only read by tests, and a missing numpy
+  produced a silent None from every score. `tbd scan` now prints the reason
+  instead of a "scored 0 of N" line that reads as a clean result, and the
+  settings row shows it in place of the measured numbers.
 - The status badge no longer says "Protected" on an install that only reports.
   With auto-kill off it reads "Watching", the panel and the phone app say
   "Watching (detection only)", and "Protected" is used only when a confirmed

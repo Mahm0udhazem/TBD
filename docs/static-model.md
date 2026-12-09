@@ -22,10 +22,12 @@ the settings file. It needs optional
 dependencies that a base install does not carry:
 
 ```
-pip install numpy lief
+pip install numpy
 ```
 
-Without them the scan is unchanged: no model line, no error in the results, and
+LIEF is used when it is installed and skipped when it is not; on the files
+measured below both paths produced the same score. Without numpy the scan is
+unchanged: no model line, no error in the results, and
 `core.ml.engine.unavailable_reason()` says why.
 
 ## What the model is
@@ -53,6 +55,24 @@ Measured 2026-12-09:
 Read that as: on known families, in this corpus, the model agrees with about
 three in five samples, and adds files the rules miss, mostly older banking
 trojans and one family of document droppers.
+
+## Real files, first run
+
+Measured 9 Dec 2026 on 304 real Windows PE files that were not in any training
+set: everything inside this project's own portable Windows build, which is its
+executable, the Qt libraries it loads, the Python extension modules and the
+Windows API-set DLLs. All 304 scored; none was unreadable.
+
+- mean 0.128, median 0.093, highest 0.668.
+- none at or above the 0.91 attention threshold; five at or above 0.50, the
+  highest being two Qt input-method plugins and TBD's own executable.
+- 29 ms per file on this machine, single-threaded.
+
+That is one vendor's build artifacts rather than a sample of what is on a
+user's machine, and it is the first time the shipped model has been run against
+real files at all. It says the threshold does not fire on ordinary signed
+Windows software; it says nothing yet about a broad cross-section of a real
+disk.
 
 It is not protection against novel malware. It was trained on 2017-2018
 samples, it looks only at PE files, and it says nothing useful about anything
