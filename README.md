@@ -32,8 +32,8 @@ tbd doctor
 The script downloads the AppImage into `~/.local/lib/tbd` and writes a small
 `tbd` wrapper beside it, which runs through FUSE where the machine has it and
 unpacks and runs where it does not. `TBD_PREFIX` puts it somewhere else. On
-macOS the script says there is no build in the current release and prints the
-source route instead; Windows uses the installer from the releases page.
+macOS the same command downloads the disk image, mounts it and copies `TBD.app`
+into `~/Applications`; Windows uses the installer from the releases page.
 
 Headless from source: one dependency, no Qt, no root.
 
@@ -59,7 +59,7 @@ Optional: `pip install watchdog` makes the file guard event driven on installs
 without the Rust core.
 
 Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
-`TBD-x86_64.AppImage` for Linux, from the
+`TBD-x86_64.AppImage` for Linux, `TBD.dmg` for macOS, from the
 [releases page](https://github.com/Mahm0udhazem/TBD/releases).
 
 ![Overview](preview/overview_1400x880.png)
