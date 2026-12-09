@@ -162,8 +162,8 @@ html[dir="rtl"] .demo-tag{letter-spacing:0;text-transform:none;font-size:11px}
 .cli-copy{margin-inline-start:auto;height:28px;padding:0 12px;border-radius:7px;border:1px solid var(--border-strong);
   background:var(--surface-hi);color:var(--muted);font:600 11.5px/1 var(--font);cursor:pointer}
 .cli-copy:hover{color:var(--text);border-color:#3b4a5f}
-.cli-row pre{margin:0;padding:14px 16px;overflow-x:auto;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-dim)}
-.cli-row code{white-space:pre}
+.cli-row pre{margin:0;padding:14px 16px;overflow-x:hidden;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-dim)}
+.cli-row code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 html[dir="rtl"] .cli-row pre{direction:ltr;text-align:left}
 .dl-plat{opacity:1;border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--surface);
   display:flex;flex-direction:column;gap:14px;transition:border-color .3s}
@@ -276,6 +276,12 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
 .dl-plat .dl-btn-primary{background:var(--accent);color:#12151c;border-color:var(--accent);font-weight:600}
 .dl-plat .dl-btn-primary:hover{background:#ffc21a;border-color:#ffc21a;color:#12151c}
 .dl-plat .dl-btn-primary .bar{background:#12151c}
+
+/* the install command gets the full width, so it is never cut off */
+.dl-cli{margin:-28px 0 56px}
+.dl-cli .cli-row{margin:0}
+.dl-cli .cli-row pre{padding:14px 16px}
+.dl-cli .dl-note{margin-top:10px}
 
 </style>
 <style>
@@ -537,6 +543,7 @@ select.inp{appearance:none;cursor:pointer}
       <p class="sec-lede" data-t="dl.lede">The buttons download the published file itself. Nothing is re-hosted here, so what you get is exactly what the release carries.</p>
     </header>
     <div class="dl-top" id="dlTop"></div>
+    <div class="dl-cli" id="dlCli"></div>
     <div class="dl-versions">
       <h3 class="dl-sub" data-t="dl.all">All versions</h3>
       <div id="dlList"></div>
@@ -727,7 +734,7 @@ const I18N = {
     "lim.title": "What it will not do.",
     "lim.lede": "These are the edges of the design, not a disclaimer paragraph. If a claim on this page is not backed by the code, that is a bug in the page and we want the issue.",
     "lim.kernel": "Not a kernel driver. Process, connection and persistence checks are userland polling, so a rootkit that hides from psutil is invisible to them.",
-    "lim.vendor": "Not a signature vendor. The bundled set is 1 hash, 10 ASCII patterns and 5 rules. The update path is real: the release public key is pinned, CI signs a fresh bundle daily, and an install picks it up on its own, but what arrives is assembled from public feeds and is small.",
+    "lim.vendor": "Not a signature vendor. The definitions draw on public malware feeds and on the patterns and rules the repo itself carries, and a signed bundle updates them daily: the release public key is pinned, CI signs a fresh bundle, and an install picks it up on its own. It is assembled from public sources, so it stays small, and it is not a vendor lab.",
     "lim.quarantine": "Quarantine is not always encrypted. With the optional Rust core it is AES-GCM. Without it, a fixed XOR mask that stops execution but is obfuscation, not encryption, and the key sits next to the vault.",
     "lim.ipv6": "Linux and macOS are IPv4 only. ip6tables is not touched. macOS rules do not survive a reboot until you add two lines to /etc/pf.conf once, because TBD will not edit that file.",
     "lim.feeds": "The blocklist needs an abuse.ch Auth-Key since 21 October 2026. Without one, a sync only caches the handful of addresses the keyless source returns.",
@@ -852,7 +859,7 @@ const I18N = {
     "lim.title": "الحاجات اللي مش هيعملها.",
     "lim.lede": "دي حواف التصميم، مش فقرة تحذير. ولو فيه جملة على الصفحة دي الكود مش ساندها، دي مشكلة في الصفحة وإحنا عايزين نعرفها.",
     "lim.kernel": "مش درايفر في الكيرنل. فحص العمليات والاتصالات والاستمرارية بيتم من مساحة المستخدم، فروتكِت مستخبي من psutil مش هيشوفه.",
-    "lim.vendor": "مش شركة توقيعات. اللي متضمّن دلوقتي: هاش واحد، و10 أنماط ASCII، و5 قواعد. مسار التحديث حقيقي: المفتاح العام للريلز متثبّت في الكود، والـCI بيوقّع بندل جديد كل يوم، والتثبيت بياخده لوحده، بس اللي بيوصل متجمّع من مصادر عامة وصغير.",
+    "lim.vendor": "مش شركة توقيعات. التعريفات بتتجمّع من فيدات برمجيات خبيثة عامة، ومن الأنماط والقواعد اللي في الريبو نفسه، وبندل موقّع بيحدّثها كل يوم: المفتاح العام للريلز متثبّت في الكود، والـCI بيوقّع بندل جديد، والتثبيت بياخده لوحده. متجمّعة من مصادر عامة، فبتفضل صغيرة، ومش معمل توقيعات.",
     "lim.quarantine": "الحجر مش دايماً مشفّر. مع نواة Rust الاختيارية بيبقى AES-GCM. من غيرها بيبقى XOR ثابت بيمنع التنفيذ، وده تشويش مش تشفير، والمفتاح قاعد جنب الخزنة.",
     "lim.ipv6": "لينكس وماك IPv4 بس. ip6tables مش بيتمسّ. وقواعد الماك مش بتعيش بعد إعادة التشغيل غير لما تضيف سطرين في /etc/pf.conf مرة واحدة، لأن TBD مش بيعدّل الملف ده.",
     "lim.feeds": "قائمة الحجب محتاجة Auth-Key من abuse.ch من 21 أكتوبر 2026. من غيرها المزامنة بتحفظ الكام عنوان اللي المصدر المفتوح بيرجّعهم بس.",
@@ -1662,8 +1669,9 @@ const DEMO = (() => {
         </div>
         ${p.assets.map((a, i) => `<div class="dl-asset"><a class="dl-name" href="${assetUrl(latest.tag, a)}" download="${a.name}" rel="noopener">${a.name}</a>${dlButton(latest.tag, a, p.os === OS && i === 0)}</div>`).join("")}
         ${p.os === "windows" ? `<p class="dl-note">${I18N[lang]["dl.keep"]}</p>` : ""}
-        ${p.os === "linux" ? cliBlock() : ""}
       </div>`).join("");
+    const cli = document.getElementById("dlCli");
+    if (cli) cli.innerHTML = plats.some((p) => p.os === "linux") ? cliBlock() : "";
     heroDownload(latest, plats);
 
     $("#dlList").innerHTML = RELEASES.map((r) => `
@@ -1948,4 +1956,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-  </html>
+             </html>
