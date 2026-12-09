@@ -38,7 +38,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
-        run: python -m pip install psutil pefile pytest cryptography
+        # numpy and lief are here on purpose. The static model ships on by
+        # default, and its tests use importorskip, so without these two the
+        # suite reported green while the whole model path was never run.
+        run: python -m pip install psutil pefile pytest cryptography numpy "lief>=0.11,<1.1"
       - name: Run the suite
         run: python -m pytest tests -q
 
