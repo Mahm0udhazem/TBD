@@ -389,7 +389,11 @@ class WireGuard:
             self.config_dir.mkdir(parents=True, exist_ok=True)
             _write_private(target, text)
         except OSError as exc:
-            return False, "Could not save that configuration: " + str(exc), ""
+            hint = ""
+            if isinstance(exc, PermissionError):
+                hint = (" Run TBD with administrator rights, or set vpn.wireguard_dir to "
+                        "a folder you can write to, then import again.")
+            return False, "Could not save that configuration: " + str(exc) + hint, ""
         note = "Imported " + name + "."
         if not profile["peers"][0].get("endpoint"):
             note += (" It has no Endpoint line, so the kill switch cannot allow the "

@@ -934,3 +934,41 @@ def test_the_phone_can_switch_servers_and_ask_for_the_ip(phone):
     status, payload = _request(phone, "POST", "/api/vpn/ip", {}, headers)
     assert status == 200, payload
     assert phone.fake_vpn.calls[-1] == ("ip",)
+
+
+def test_the_cli_parser_accepts_every_vpn_action_it_offers():
+    from core import cli
+
+    parser = cli.build_parser()
+    for action in ("list", "status", "up", "down", "import", "remove",
+                   "killswitch", "credentials", "servers", "switch", "ip"):
+        parsed = parser.parse_args(["vpn", action, "wg0"])
+        assert parsed.action == action
+    parsed = parser.parse_args(["vpn", "switch", "wg0", "--server", "b.example"])
+    assert parsed.action == "switch" and parsed.server == "b.example"
+    parsed = parser.parse_args(["vpn", "up", "wg0", "--server", "b.example"])
+    assert parsed.server == "b.example"
+
+
+def test_an_import_that_cannot_write_says_what_to_do_about_it(tmp_path):
+    source = tmp_path / "wg0.conf"
+    source.write_text(WIREGUARD_PROFILE, encoding="utf-8")
+    locked = tmp_path / "etc"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        ok, message, _name = WireGuard(locked / "wireguard").import_config(source)
+    finally:
+        locked.chmod(0o700)
+    assert not ok
+    assert "vpn.wireguard_dir" in message and "administrator" in message
+
+
+def test_a_failed_switch_with_nothing_connected_does_not_claim_a_block(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, fail={"a.example:51820"})
+    ok, message = client.switch("wg0")
+    assert not ok
+    assert "is not blocked by it" in message
+    assert "stays blocked" not in message
+    # Nothing was up, so there was no previous server to put back.
+    assert backend.up_calls == ["a.example:51820"]

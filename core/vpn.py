@@ -255,6 +255,16 @@ class VPNClient:
         up_ok, up_message = self.up(name, server=pick["label"])
         gap = time.monotonic() - started
         if not up_ok:
+            if not running:
+                # Nothing was connected before, so there is nothing to put back
+                # and nothing that could be blocked by the failure.
+                if held and not was_armed:
+                    self.killswitch.disable()
+                    self._invalidate()
+                return False, ("Switching " + name + " to " + pick["label"]
+                               + " failed: " + up_message
+                               + " Nothing was connected before the switch, so this host "
+                                 "is not blocked by it.")
             restore = current or rows[0]["label"]
             back_ok, back_message = self.up(name, server=restore)
             if held and not was_armed:
@@ -264,10 +274,15 @@ class VPNClient:
                 return False, ("Switching " + name + " to " + pick["label"] + " failed: "
                                + up_message + " The previous server was put back. "
                                + back_message)
+            if held or was_armed:
+                return False, ("Switching " + name + " to " + pick["label"] + " failed: "
+                               + up_message + " Putting the previous server back failed "
+                               "too, so this host stays blocked until you fix it or turn "
+                               "the kill switch off.")
             return False, ("Switching " + name + " to " + pick["label"] + " failed: "
                            + up_message + " Putting the previous server back failed too, "
-                           "so this host stays blocked until you fix it or turn the kill "
-                           "switch off.")
+                           "and the kill switch is not available on this host, so traffic "
+                           "is not being blocked.")
         if held and not was_armed:
             self.killswitch.disable()
             self._invalidate()

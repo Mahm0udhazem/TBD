@@ -111,7 +111,7 @@ job that never gets a runner is a warning in the log rather than a red release,
 and that release goes out without a dmg instead of not going out at all. If a
 release you want has no macOS build, say so and it will be built again.
 
-- `python -m pytest tests -q`: 372 tests on this branch (2 skipped), about a minute,
+- `python -m pytest tests -q`: 375 tests on this branch (2 skipped), about a minute,
 no display, no root.
 - CI runs the suite on Python 3.10 and 3.12, then `tbd bench --gate` on every
   push. The build fails if idle RSS passes 64 MB, idle CPU passes 1%, or scan

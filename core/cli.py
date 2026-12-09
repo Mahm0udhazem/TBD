@@ -1317,7 +1317,7 @@ def build_parser() -> argparse.ArgumentParser:
     vpn = sub.add_parser("vpn", help="tunnels you imported, and the kill switch")
     vpn.add_argument("action", nargs="?", default="list",
                      choices=["list", "status", "up", "down", "import", "remove",
-                              "killswitch", "credentials"])
+                              "killswitch", "credentials", "servers", "switch", "ip"])
     vpn.add_argument("name", nargs="?", default="",
                      help="tunnel name; a file path for import; on, off or status "
                           "for killswitch")
