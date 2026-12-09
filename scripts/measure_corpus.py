@@ -126,9 +126,15 @@ def measure(label: str, root: Path, chunk_size: int) -> dict:
             item["verdict"] = row["verdict"] if row else "CLEAN"
             item["score"] = row.get("score", 0) if row else 0
             item["findings"] = row.get("findings", []) if row else []
+            item["sampled"] = bool(row.get("sampled")) if row else False
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     total_bytes = sum(item["size"] for item in files)
+    # The engine reads at most MAX_SCAN_BYTES (32 MB) for signature matching and
+    # 64 MB for the heuristics, so a file above those sizes is judged on a
+    # prefix or on slices. That belongs next to the rate, not in a footnote.
+    oversize = [item for item in files if item["size"] > 32 * 1024 * 1024]
+    oversize_64 = [item for item in files if item["size"] > 64 * 1024 * 1024]
     by_source: dict[str, Counter] = defaultdict(Counter)
     for item in files:
         by_source[item["source"]]["files"] += 1
@@ -142,6 +148,13 @@ def measure(label: str, root: Path, chunk_size: int) -> dict:
         "bytes": total_bytes,
         "mb_per_second": round(total_bytes / 1e6 / wall, 1) if wall else 0.0,
         "per_source": {name: dict(counts) for name, counts in sorted(by_source.items())},
+        "sampled": {
+            "over_32mb_files": len(oversize),
+            "over_32mb_bytes": sum(item["size"] for item in oversize),
+            "over_64mb_files": len(oversize_64),
+            "over_64mb_bytes": sum(item["size"] for item in oversize_64),
+            "flagged_and_sampled": sum(1 for item in files if item.get("sampled")),
+        },
     }
 
 
@@ -151,28 +164,40 @@ def summarise(result: dict) -> str:
     malicious = sum(1 for item in files if item["verdict"] == "MALICIOUS")
     suspicious = sum(1 for item in files if item["verdict"] == "SUSPICIOUS")
     share = lambda n: f"{100.0 * n / total:.2f}%" if total else "n/a"
+    sampled = result["sampled"]
     return (f"{result['label']}: {total} PE files, {result['bytes'] / 1e6:.0f} MB, "
             f"{result['mb_per_second']} MB/s -> MALICIOUS {malicious} ({share(malicious)}), "
-            f"SUSPICIOUS {suspicious} ({share(suspicious)})")
+            f"SUSPICIOUS {suspicious} ({share(suspicious)}); "
+            f"over 32 MB: {sampled['over_32mb_files']} files "
+            f"({sampled['over_32mb_bytes'] / 1e6:.0f} MB), "
+            f"over 64 MB: {sampled['over_64mb_files']}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--malware", required=True, help="directory of malware samples")
-    parser.add_argument("--benign", required=True, help="directory of benign files")
+    parser.add_argument("--malware", help="directory of malware samples")
+    parser.add_argument("--benign", help="directory of benign files")
     parser.add_argument("--out", default="measurement.json")
     parser.add_argument("--chunk-size", type=int, default=240)
     args = parser.parse_args()
+    if not args.malware and not args.benign:
+        parser.error("give --malware, --benign, or both")
 
     report = {
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                                  capture_output=True, text=True).stdout.strip(),
-        "malware": measure("malware", Path(args.malware), args.chunk_size),
-        "benign": measure("benign", Path(args.benign), args.chunk_size),
     }
+    # Either side can be measured alone: the benign set changes far more often
+    # than the malware set, and re-scanning 847 samples to re-check a false
+    # positive rate would only make the test slower to run.
+    for label, root in (("malware", args.malware), ("benign", args.benign)):
+        if root:
+            report[label] = measure(label, Path(root), args.chunk_size)
     Path(args.out).write_text(json.dumps(report, indent=1), encoding="utf-8")
     for label in ("malware", "benign"):
+        if label not in report:
+            continue
         print(summarise(report[label]))
         for source, counts in report[label]["per_source"].items():
             print(f"  {source:<24} {counts}")
