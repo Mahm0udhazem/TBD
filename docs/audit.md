@@ -71,9 +71,23 @@ window looks like it worked.
 property, mostly `accent: Theme.accent`), 5 `index`, 3 unused imports, 1
 `import` warning on `Theme.qml` (the `qmldir` does declare `singleton Theme`, so
 that one is the tool not seeing the import path), 1 block-scope variable
-declaration. The `missing-property` ones are the class that would break a page;
-they need a rendered check before they are changed, so the lint step gates
-errors and not warnings for now.
+declaration.
+
+Two of those groups were read rather than assumed:
+
+* The 18 `incompatible-type` warnings are `accent: Theme.accent`, where the
+  component declares `property string accent` and uses the empty string as
+  "no accent" (`visible: card.accent !== ""`) and then `color: card.accent`.
+  QML converts the colour to a string and back, so it renders correctly. The
+  string is a deliberate sentinel, not a mistake. Left alone.
+* The 27 `missing-property` warnings are all lookups through `parent`, such as
+  `text: parent.parent.parent.title` in `SettingsPage.qml:44` and
+  `text: parent.text` in `main.qml:113`. They work today, but they break
+  silently if one wrapper is added to the tree: the text simply disappears.
+  They should become named ids. That needs the pages rendered and looked at, so
+  it is the next piece of work, not a blind edit.
+
+The lint step gates errors and not warnings for now.
 
 **Stale docs.** `ROADMAP.md` still opens with "Where it is now (2.1.1)".
 
