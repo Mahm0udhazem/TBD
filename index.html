@@ -101,6 +101,7 @@ html[dir="rtl"] .btn{font-family:"IBM Plex Sans Arabic",var(--font)}
 .hero-stats li{padding-block-start:20px;padding-inline-end:20px;display:flex;flex-direction:column;gap:2px}
 .hero-stats b{font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .hero-stats span{font-size:12px;color:var(--faint)}
+.hero-note{margin:18px 0 0;color:var(--faint);font-size:12.5px;max-width:52ch}
 .scroll-hint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);width:22px;height:36px;
   border:1px solid var(--border-strong);border-radius:99px;display:flex;justify-content:center;padding-top:7px;z-index:2}
 .scroll-hint span{width:3px;height:7px;border-radius:2px;background:var(--accent);animation:drop 1.8s infinite}
@@ -467,11 +468,12 @@ select.inp{appearance:none;cursor:pointer}
       <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.1</a>
     </div>
     <ul class="hero-stats reveal">
-      <li><b data-count="22" data-suffix=" MB">22 MB</b><span data-t="stat.rss">idle memory</span></li>
+      <li><b data-count="22.3" data-decimals="1" data-suffix=" MB">22.3 MB</b><span data-t="stat.rss">idle memory</span></li>
       <li><b data-count="0" data-decimals="1" data-suffix="%">0.0%</b><span data-t="stat.cpu">idle CPU</span></li>
-      <li><b data-count="55" data-suffix=" MB/s">55 MB/s</b><span data-t="stat.scan">scan speed</span></li>
-      <li><b data-count="339">339</b><span data-t="stat.tests">tests in the suite</span></li>
+      <li><b data-count="60" data-suffix=" MB/s">60 MB/s</b><span data-t="stat.scan">scan speed</span></li>
+      <li><b data-count="358">358</b><span data-t="stat.tests">tests in the suite</span></li>
     </ul>
+    <p class="hero-note" data-t="stat.note">Measured at commit cbef17c: tbd bench on one core, and the full suite passing.</p>
   </div>
   <div class="scroll-hint" aria-hidden="true"><span></span></div>
 </section>
@@ -623,6 +625,7 @@ const I18N = {
     "stat.cpu": "idle CPU",
     "stat.scan": "scan speed",
     "stat.tests": "tests in the suite",
+    "stat.note": "Measured at commit cbef17c: tbd bench on a single core, and the full suite passing at that head.",
 
     "what.eyebrow": "What it is",
     "what.title": "Five shields, one process, zero network calls.",
@@ -688,7 +691,7 @@ const I18N = {
     "how.fw": "Firewall backends",
     "how.fwBody": "Windows uses PowerShell NetSecurity, Linux uses iptables chains TBD-IN and TBD-OUT, macOS uses a pf anchor. Linux and macOS run a blocklist, so an allow rule would do nothing, and the interface says so instead of writing one.",
     "how.bench": "Numbers, not adjectives",
-    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container: 22 MB RSS, 0.0% idle CPU, 55 MB/s, 0.7 ms per file. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
+    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit cbef17c: 22.3 MB RSS, 0.00% idle CPU, 60 MB/s, 0.8 ms per file, and 358 tests passing at the same head. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
 
     "lim.eyebrow": "Limits",
     "lim.title": "What it will not do.",
@@ -738,6 +741,7 @@ const I18N = {
     "stat.cpu": "معالج وهو ساكت",
     "stat.scan": "سرعة الفحص",
     "stat.tests": "اختبار في السويت",
+    "stat.note": "القياس على الكوميت cbef17c: tbd bench على نواة واحدة، والسويت كله بيعدّي على نفس النسخة.",
 
     "what.eyebrow": "إيه هو",
     "what.title": "خمس دروع، عملية واحدة، وصفر اتصال بالنت.",
@@ -803,7 +807,7 @@ const I18N = {
     "how.fw": "أنظمة الجدار المدعومة",
     "how.fwBody": "ويندوز بيستخدم PowerShell NetSecurity، لينكس بيستخدم iptables بسلسلتين TBD-IN وTBD-OUT، والماك بيستخدم pf anchor. لينكس وماك بيشتغلوا بقائمة حجب، فقاعدة السماح مش هتعمل حاجة، والواجهة بتقول كده بدل ما تكتبها.",
     "how.bench": "أرقام مش كلام",
-    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهو ساكت عدّت 64 ميجا، أو المعالج عدّ 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة: 22 ميجا، 0.0% معالج، 55 ميجا/ثانية، 0.7 مللي لكل ملف. شغّل <code>tbd bench</code> على جهازك، الرقم اللي يهم هو رقمه.",
+    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهو ساكت عدّت 64 ميجا، أو المعالج عدّ 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت cbef17c: 22.3 ميجا، 0.00% معالج، 60 ميجا/ثانية، 0.8 مللي لكل ملف، و358 اختبار بيعدّوا على نفس النسخة. شغّل <code>tbd bench</code> على جهازك، الرقم اللي يهم هو رقمه.",
 
     "lim.eyebrow": "الحدود",
     "lim.title": "الحاجات اللي مش هيعملها.",
@@ -1835,4 +1839,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-         </html>
+  </html>
