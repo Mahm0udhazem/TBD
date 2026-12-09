@@ -73,16 +73,22 @@ def collect(root: Path) -> list[dict]:
 
 
 def chunk(files: list[dict], workdir: Path, size: int) -> list[Path]:
+    """Copy the files into numbered parts and record where each one landed.
+
+    The scan only ever sees these copies, so its paths have to be mapped back to
+    the corpus path or every verdict would look like a file nobody has seen.
+    """
     parts = []
     for index in range(0, len(files), size):
         part = workdir / f"part{len(parts):03d}"
         part.mkdir(parents=True)
-        for item in files[index:index + size]:
-            target = part / Path(item["rel"]).name
+        for offset, item in enumerate(files[index:index + size]):
+            target = part / f"{offset:06d}_{Path(item['rel']).name}"
             try:
                 os.link(item["path"], target)
             except OSError:
                 shutil.copy2(item["path"], target)
+            item["scanned_as"] = str(target.resolve())
         parts.append(part)
     return parts
 
@@ -94,8 +100,14 @@ def scan(parts: list[Path]) -> tuple[dict[str, dict], float, int]:
     for part in parts:
         result = subprocess.run(
             [sys.executable, "TBD.py", "scan", str(part), "--json", "--limit", "100000"],
-            cwd=ROOT, capture_output=True, text=True, check=True,
+            cwd=ROOT, capture_output=True, text=True,
         )
+        # The CLI exits 1 when it has something to report, the way a linter
+        # does, so only a worse exit code is a failure here. pefile's complaints
+        # about a deliberately broken sample go to stderr and are not errors.
+        if result.returncode not in (0, 1):
+            raise SystemExit(f"scan failed on {part} (exit {result.returncode}): "
+                             f"{result.stderr[-400:]}")
         payload = json.loads(result.stdout or "{}")
         scanned += int(payload.get("scanned") or 0)
         for row in payload.get("flagged") or []:
@@ -110,8 +122,7 @@ def measure(label: str, root: Path, chunk_size: int) -> dict:
         parts = chunk(files, workdir, chunk_size)
         flagged, wall, scanned = scan(parts)
         for item in files:
-            link = str(Path(item["path"]).resolve())
-            row = flagged.get(link)
+            row = flagged.get(item.get("scanned_as", ""))
             item["verdict"] = row["verdict"] if row else "CLEAN"
             item["score"] = row.get("score", 0) if row else 0
             item["findings"] = row.get("findings", []) if row else []
