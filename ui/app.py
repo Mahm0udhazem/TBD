@@ -231,7 +231,12 @@ class Bridge(QObject):
 
     @Property(str, notify=statsChanged)
     def statusText(self):
-        return I18n.t("state_" + self._status)
+        # "Protected" is a claim that something was handled. With auto-kill off
+        # the program reports and leaves the file alone, so it says so.
+        key = self._status
+        if key == "protected" and not bool(self.config.get("auto_kill", False)):
+            key = "watching"
+        return I18n.t("state_" + key)
 
     @Property("QVariantMap", notify=statsChanged)
     def telemetry(self):

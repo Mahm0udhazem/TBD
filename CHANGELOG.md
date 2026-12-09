@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because it has never run against a real machine's files.
 
 ### Fixed
+- The status badge no longer says "Protected" on an install that only reports.
+  With auto-kill off it reads "Watching", the panel and the phone app say
+  "Watching (detection only)", and "Protected" is used only when a confirmed
+  hit is actually quarantined and its process ended.
+- Two more lines described behaviour the code does not have: the live file
+  guard claimed it quarantines a match, and the overview counted "Threats
+  blocked" when nothing is blocked by default. Both now say what happens.
 - Two settings lines described behaviour the code does not have. "Terminate
   detected threats" claimed that off still quarantines, and the real-time folder
   guard claimed it quarantines a match; with auto-kill off nothing is

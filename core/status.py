@@ -44,7 +44,8 @@ def build_state(host=None, firewall=None, guard=None, events=None,
         "shields": shields,
         "shields_running": f"{running}/{len(shields)}" if shields else "0/0",
         "status_text": "Threat detected" if threats else (
-            "Protected" if running else "Protection paused"
+            ("Protected" if _acts_on_hits(host) else "Watching (detection only)")
+            if running else "Protection paused"
         ),
         "events": list(events or [])[:15],
     }
@@ -73,6 +74,15 @@ def build_state(host=None, firewall=None, guard=None, events=None,
         except Exception:
             state["bans"] = []
     return state
+
+
+def _acts_on_hits(host) -> bool:
+    """Whether a confirmed hit is actually handled, not only reported."""
+    config = getattr(host, "config", None) or {}
+    try:
+        return bool(config.get("auto_kill", False))
+    except Exception:
+        return False
 
 
 def _is_root() -> bool:
