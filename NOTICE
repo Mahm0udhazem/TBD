@@ -1,0 +1,9 @@
+
+This product includes YARA rules from Neo23x0/signature-base,
+https://github.com/Neo23x0/signature-base, licensed under the Detection Rule
+License (DRL) 1.1. The DRL text is in signatures/signature-base/LICENSE. Rules
+whose own license metadata names a different licence are not included.
+
+This product includes YARA rules from ReversingLabs,
+https://github.com/reversinglabs/reversinglabs-yara-rules, licensed under the
+MIT License. The licence text is in signatures/reversinglabs/LICENSE.
