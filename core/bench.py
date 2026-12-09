@@ -16,6 +16,10 @@ THRESHOLDS = {
     "idle_cpu_pct": 1.0,
     "scan_mb_s": 30.0,
     "inspect_ms": 1000.0,
+    # MB/s rewards big files and hides per-file cost; a user with a folder of
+    # small files feels this one. Measured on this host before the gate was
+    # set, with headroom.
+    "files_per_s": 100.0,
 }
 
 
@@ -57,6 +61,26 @@ def scan_throughput_mb_s(megabytes: int = 8) -> float:
     return (size / (1024 * 1024)) / elapsed if elapsed else 0.0
 
 
+def scan_files_per_s(count: int = 200, kilobytes: int = 8) -> float:
+    """Files per second on a folder of small files, the way a user scans one."""
+    import tempfile
+    from core.heuristic_scanner import HeuristicScanner
+
+    body = bytes(range(256)) * (kilobytes * 1024 // 256)
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for index in range(count):
+            path = os.path.join(folder, f"file{index:03d}.bin")
+            with open(path, "wb") as handle:
+                handle.write(b"MZ" + body)
+            paths.append(path)
+        start = time.monotonic()
+        for path in paths:
+            HeuristicScanner.scan_file(path, "Normal")
+        elapsed = time.monotonic() - start
+    return count / elapsed if elapsed else 0.0
+
+
 def inspect_latency_ms(iterations: int = 10) -> float:
     """How long one file takes through the guard's inspection path."""
     from core.heuristic_scanner import HeuristicScanner
@@ -80,6 +104,7 @@ def run(seconds: float = 5.0, megabytes: int = 8) -> dict:
         "idle_cpu_pct": round(idle_cpu_pct(seconds), 3),
         "scan_mb_s": round(scan_throughput_mb_s(megabytes), 2),
         "inspect_ms": round(inspect_latency_ms(), 2),
+        "files_per_s": round(scan_files_per_s(), 2),
         "cpu_count": os.cpu_count() or 1,
     }
     failures = []
@@ -91,6 +116,9 @@ def run(seconds: float = 5.0, megabytes: int = 8) -> dict:
     if metrics["scan_mb_s"] < THRESHOLDS["scan_mb_s"]:
         failures.append(f"scan {metrics['scan_mb_s']} MB/s is under "
                         f"{THRESHOLDS['scan_mb_s']} MB/s")
+    if metrics["files_per_s"] < THRESHOLDS["files_per_s"]:
+        failures.append(f"{metrics['files_per_s']} files/s is under "
+                        f"{THRESHOLDS['files_per_s']} files/s")
     if metrics["inspect_ms"] > THRESHOLDS["inspect_ms"]:
         failures.append(f"one file takes {metrics['inspect_ms']} ms, over "
                         f"{THRESHOLDS['inspect_ms']} ms")
