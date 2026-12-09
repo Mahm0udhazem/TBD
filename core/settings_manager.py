@@ -31,7 +31,10 @@ DEFAULT_SETTINGS = {
     # user asks for with --autokill or the switch in Settings.
     "auto_kill": False,
     "per_process_firewall": True,
-    "use_signatures": False,
+    # On by default. A scan that ignores assets/signatures.json cannot catch
+    # the one file it already knows by hash, and the bundled set is local,
+    # offline and cheap, so there is no cost to a user who never adds to it.
+    "use_signatures": True,
     "sensitivity": "Normal",
     "lightweight": False,
     "poll_seconds": 1.0,

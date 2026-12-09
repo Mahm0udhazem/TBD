@@ -576,7 +576,7 @@ class Bridge(QObject):
         self._scanning = True
         self.scanChanged.emit()
         signatures = None
-        if not self.config.get("use_signatures", False):
+        if not self.config.get("use_signatures", True):
             signatures = {"hashes": [], "patterns": [], "rules": ""}
 
         def worker():

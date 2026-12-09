@@ -59,7 +59,7 @@ class EngineHost:
                 auto_kill=auto_kill,
                 enabled_locations=locations,
                 sensitivity=config.get("sensitivity", "Normal"),
-                use_signatures=bool(config.get("use_signatures", False)),
+                use_signatures=bool(config.get("use_signatures", True)),
             ),
         }
 

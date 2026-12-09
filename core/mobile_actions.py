@@ -717,7 +717,7 @@ class HostActions:
                 from core.signature_engine import scan_user_folders
 
                 signatures = None
-                if not settings.get("use_signatures", False):
+                if not settings.get("use_signatures", True):
                     signatures = {"hashes": [], "patterns": [], "rules": ""}
                 report = scan_user_folders(signatures)
                 results = [{"path": item.get("path", ""), "score": item.get("score", 0)}
@@ -739,7 +739,7 @@ class HostActions:
                 from core.signature_engine import load_signatures, scan_path
 
                 signatures = None
-                if not settings.get("use_signatures", False):
+                if not settings.get("use_signatures", True):
                     signatures = {"hashes": [], "patterns": [], "rules": ""}
                 report = scan_path(target, signatures)
                 results = [{"path": item.get("path", ""), "score": item.get("score", 0)}

@@ -1,19 +1,28 @@
 {
-  "version": 1,
-  "description": "Offline signatures shipped with TBD. Add your own SHA-256 hashes or ASCII patterns without any network connection.",
-  "hashes": [
-    "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
-  ],
-  "patterns": [
-    "your personal files are encrypted",
-    "all your files have been encrypted",
-    "decrypt your files",
-    "readme_decrypt",
-    "vssadmin delete shadows",
-    "bcdedit /set {default} recoveryenabled no",
-    "certutil -urlcache",
-    "powershell -enc",
-    "invoke-expression",
-    "wscript.shell"
-  ]
+ "version": 3,
+ "description": "Offline signatures shipped with TBD: behavioural patterns we wrote, plus the EICAR control hash. No third-party hash feed is bundled, because the feeds worth having (signature-base, DigitalSide) carry licences that do not fit a GPL-3 project. Hashes you are entitled to use go in signatures.local.json; `tbd signatures import` writes that file. abuse.ch MalwareBazaar data is CC0 and needs your own Auth-Key.",
+ "sources": [
+  {
+   "name": "EICAR standard test file (control)",
+   "url": "https://www.eicar.org/download-anti-malware-testfile/"
+  }
+ ],
+ "hashes": [
+  "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+ ],
+ "md5": [],
+ "sha1": [],
+ "patterns": [
+  "your personal files are encrypted",
+  "all your files have been encrypted",
+  "decrypt your files",
+  "readme_decrypt",
+  "vssadmin delete shadows",
+  "bcdedit /set {default} recoveryenabled no",
+  "certutil -urlcache",
+  "powershell -enc",
+  "invoke-expression",
+  "wscript.shell"
+ ],
+ "how_to_add_hashes": "python TBD.py signatures import FILE  (one sha256/md5/sha1 per line, or a MalwareBazaar JSON export). abuse.ch data is CC0; set TBD_ABUSE_KEY and use `python TBD.py feed sync` to pull it."
 }

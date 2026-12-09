@@ -18,45 +18,88 @@ except ImportError:
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SIGNATURES = BASE_DIR / "assets" / "signatures.json"
+LOCAL_SIGNATURES = BASE_DIR / "assets" / "signatures.local.json"
 DEFAULT_RULES = BASE_DIR / "assets" / "rules.yar"
 MAX_SCAN_BYTES = 32 * 1024 * 1024
 
 
 def load_signatures(path=None) -> dict:
+    """Load the local hash and pattern set.
+
+    `hashes` stays the SHA-256 list so an existing user file keeps working;
+    `md5` and `sha1` are additional lists, because the public IOC feeds that
+    are worth having publish all three and a sample is often catalogued under
+    the older digest only.
+    """
     source = Path(path) if path else DEFAULT_SIGNATURES
     try:
         with open(source, "r", encoding="utf-8") as handle:
             data = json.load(handle)
         rules = DEFAULT_RULES.read_text(encoding="utf-8") if DEFAULT_RULES.exists() else ""
+        hashes = [str(item).lower() for item in data.get("hashes", [])]
+        md5 = [str(item).lower() for item in data.get("md5", [])]
+        sha1 = [str(item).lower() for item in data.get("sha1", [])]
+        patterns = list(data.get("patterns", []))
+        sources = list(data.get("sources", []))
+        # Hashes the user is entitled to use live beside the shipped file and
+        # are merged at load time, so the repository itself carries no
+        # third-party data it cannot licence.
+        local = LOCAL_SIGNATURES if path is None else Path(path).with_name("signatures.local.json")
+        if local.exists():
+            try:
+                extra = json.loads(local.read_text(encoding="utf-8"))
+                hashes += [str(item).lower() for item in extra.get("hashes", [])]
+                md5 += [str(item).lower() for item in extra.get("md5", [])]
+                sha1 += [str(item).lower() for item in extra.get("sha1", [])]
+                patterns += list(extra.get("patterns", []))
+                sources += list(extra.get("sources", []))
+            except Exception:
+                pass
         return {
-            "hashes": list(data.get("hashes", [])),
-            "patterns": list(data.get("patterns", [])),
+            "hashes": sorted(set(hashes)),
+            "md5": sorted(set(md5)),
+            "sha1": sorted(set(sha1)),
+            "patterns": patterns,
             "rules": rules,
+            "sources": sources,
         }
     except Exception:
-        return {"hashes": [], "patterns": [], "rules": ""}
+        return {"hashes": [], "md5": [], "sha1": [], "patterns": [], "rules": ""}
 
 
-def check_bytes(data: bytes, signatures: dict = None, digest: str = None) -> dict:
+def check_bytes(data: bytes, signatures: dict = None, digest: str = None,
+                digests: dict = None) -> dict:
     """Match one buffer against hashes, patterns and local rules.
 
-    `digest` lets a caller that streamed a large file supply the hash of the
-    whole file, so a sampled read still matches hash signatures correctly.
+    `digest`/`digests` let a caller that streamed a large file supply the hash
+    of the whole file, so a sampled read still matches hash signatures
+    correctly. The result carries `kinds`, a count per kind of evidence, so a
+    caller can weigh a hash match and a string match differently instead of
+    taking whichever number is larger.
     """
     signatures = signatures or load_signatures()
-    digest = digest or hashlib.sha256(data).hexdigest()
+    digests = dict(digests or {})
+    if digest:
+        digests.setdefault("sha256", digest)
+    digests.setdefault("sha256", hashlib.sha256(data).hexdigest())
     findings = []
     score = 0
+    kinds = {"hash": 0, "pattern": 0}
 
-    if digest in signatures.get("hashes", ()):
-        score += 90
-        findings.append("Known malicious SHA-256: " + digest)
+    for algorithm, key in (("sha256", "hashes"), ("md5", "md5"), ("sha1", "sha1")):
+        value = digests.get(algorithm)
+        known = signatures.get(key) or ()
+        if value and value in known:
+            score += 90
+            kinds["hash"] += 1
+            findings.append(f"Known malicious {algorithm.upper()}: {value}")
 
     lower = data.lower()
     for pattern in signatures.get("patterns", ()):
         needle = pattern.encode("utf-8", "ignore")
         if needle and needle in lower:
-            score += 40
+            score += 20
+            kinds["pattern"] += 1
             findings.append("Signature pattern matched: " + pattern)
 
     if tbd_core is not None and signatures.get("rules"):
@@ -68,7 +111,8 @@ def check_bytes(data: bytes, signatures: dict = None, digest: str = None) -> dic
                 findings.append(f"Rule matched: {rule.get('name', '?')} ({strings})")
         except Exception:
             pass
-    return {"sha256": digest, "findings": findings, "score": min(score, 100)}
+    return {"sha256": digests.get("sha256", ""), "findings": findings,
+            "score": min(score, 100), "kinds": kinds}
 
 
 def check_file(path, signatures: dict = None) -> dict:
@@ -79,24 +123,33 @@ def check_file(path, signatures: dict = None) -> dict:
     because a pattern that lives at the end of a 2 GB file was not looked for.
     """
     target = Path(path)
+    signatures = signatures or load_signatures()
+    wanted = [("sha256", "hashes"), ("md5", "md5"), ("sha1", "sha1")]
+    wanted = [(algorithm, key) for algorithm, key in wanted if signatures.get(key)]
     try:
         info = target.stat()
         with open(target, "rb") as handle:
             data = handle.read(MAX_SCAN_BYTES)
             sampled = info.st_size > len(data)
-            digest = None
+            digests = {}
             if sampled:
-                stream = hashlib.sha256()
-                stream.update(data)
+                # The hash has to cover the whole file even when the pattern
+                # and rule pass only saw the first slice.
+                streams = {algorithm: hashlib.new(algorithm) for algorithm, _ in wanted}
+                for stream in streams.values():
+                    stream.update(data)
                 while True:
                     chunk = handle.read(4 * 1024 * 1024)
                     if not chunk:
                         break
-                    stream.update(chunk)
-                digest = stream.hexdigest()
+                    for stream in streams.values():
+                        stream.update(chunk)
+                digests = {algorithm: stream.hexdigest()
+                           for algorithm, stream in streams.items()}
     except Exception as exc:
-        return {"sha256": "", "findings": [f"Unreadable: {exc}"], "score": 0}
-    result = check_bytes(data, signatures, digest=digest)
+        return {"sha256": "", "findings": [f"Unreadable: {exc}"], "score": 0,
+                "kinds": {"hash": 0, "pattern": 0}}
+    result = check_bytes(data, signatures, digests=digests)
     if sampled:
         result["sampled"] = True
         result["scanned_bytes"] = len(data)
