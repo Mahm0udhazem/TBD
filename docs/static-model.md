@@ -1,0 +1,66 @@
+# Static model score
+
+An optional extra number on a scan, off by default.
+
+When it is on, the scanner extracts static PE features, runs a small tree model
+over them, and adds one line to the evidence list:
+
+```
+Model score 0.83 of 1.00 from the EMBER-2018 PE classifier (context only: it cannot change the verdict and cannot quarantine)
+```
+
+That is all it does. The score is context. It carries zero weight in the risk
+score, it cannot raise a verdict, and it can never quarantine a file. Only a
+hash match or a named family rule does that, exactly as before.
+
+## Turning it on
+
+Settings, or `use_ml_model` in the settings file. It needs optional
+dependencies that a base install does not carry:
+
+```
+pip install numpy lief
+```
+
+Without them the scan is unchanged: no model line, no error in the results, and
+`core.ml.engine.unavailable_reason()` says why.
+
+## What the model is
+
+A LightGBM tree ensemble, exported to plain JSON trees so scoring needs no
+LightGBM at run time. Trained on 90,000 labelled PE feature vectors sampled
+from 120 of the 400 EMBER 2018 training shards (2017-2018 samples), using the
+2381-dimension EMBER v2 static layout: byte histogram, byte/entropy histogram,
+strings, general file info, header, sections, imports, exports, data
+directories. The extractor in `core/ml/pefeatures.py` is ours; it implements
+that published layout and contains no EMBER code.
+
+## What the number does and does not mean
+
+Measured 2026-12-09:
+
+- EMBER test split, disjoint from training (80,016 rows, 40,131 benign): ROC AUC
+  0.99146, recall 89.8% at a false-positive rate of 1%, 70.0% at 0.1%.
+- This project's own corpus: 821 known malware PE and 938 benign PE. At the
+  threshold that held 1% false positives on the EMBER test split, 59.0% of the
+  malware scored at or above it and none of the benign files did.
+- The rule engine alone catches 54.1% of the same 821 at its MALICIOUS cut-off.
+  The two together reach 74.8% at that threshold.
+
+Read that as: on known families, in this corpus, the model agrees with about
+three in five samples, and adds files the rules miss, mostly older banking
+trojans and one family of document droppers.
+
+It is not protection against novel malware. It was trained on 2017-2018
+samples, it looks only at PE files, and it says nothing useful about anything
+it has not effectively seen. A score of 0.2 is not a clean bill of health and a
+score of 0.9 is not proof: it is one more piece of context next to the rules,
+which is exactly how it is displayed.
+
+## Version note
+
+The figures above were measured with LIEF 0.11.5, the same parser the training
+features came from. LIEF 1.x renames a few header and section flags, so the
+hashed header features differ slightly: on 30 samples the score moved by at
+most 0.03, and 26 of the 30 moved by less than 0.01. Pin `lief>=0.11,<1.1` if
+you want the measured numbers exactly. `requirements-ml.txt` does that.

@@ -346,6 +346,9 @@ def cmd_scan(args) -> int:
 
     settings = SettingsManager().settings
     sensitivity = settings.get("sensitivity", "Normal")
+    from core.ml import engine as ml_engine
+
+    ml_engine.configure(settings)
     signatures = load_signatures() if settings.get("use_signatures") else None
     try:
         from core import yara_engine
@@ -386,6 +389,7 @@ def cmd_scan(args) -> int:
     refused = []
     scanned = 0
     skipped = 0
+    model_hits = 0
     for path, display in candidates():
         if scanned >= args.limit:
             skipped += 1
@@ -396,6 +400,8 @@ def cmd_scan(args) -> int:
             refused.append({"path": display, "reason": reason})
             continue
         scanned += 1
+        if (report.get("ml") or {}).get("score", 0.0) >= ml_engine.ATTENTION_SCORE:
+            model_hits += 1
         signature = check_file(path, signatures) if signatures else {
             "findings": [], "score": 0, "kinds": {"hash": 0, "pattern": 0}}
         # Both layers feed one evidence list, so the weights and the per-family
@@ -441,11 +447,21 @@ def cmd_scan(args) -> int:
             }
             if report.get("sampled") or signature.get("sampled"):
                 entry["sampled"] = True
+            if report.get("ml"):
+                entry["ml"] = report["ml"]
             results.append(entry)
 
     payload = {"scanned": scanned, "flagged": results, "skipped": refused}
     if skipped:
         payload["not_scanned_due_to_limit"] = skipped
+    if ml_engine.is_enabled():
+        # The model is context, so it never adds a file to "flagged". This line
+        # is how a person finds out it had something to say at all.
+        payload["model"] = {
+            "enabled": True,
+            "attention_score": ml_engine.ATTENTION_SCORE,
+            "at_or_above": model_hits,
+        }
     if args.json:
         print(json.dumps(payload, indent=2))
     else:
@@ -455,6 +471,12 @@ def cmd_scan(args) -> int:
         for item in results:
             mark = " (sampled)" if item.get("sampled") else ""
             print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}{mark}")
+        if ml_engine.is_enabled():
+            print(
+                f"Model scored {model_hits} of {scanned} file(s) at or above "
+                f"{ml_engine.ATTENTION_SCORE:.2f}. The score is context: it never "
+                "flags or quarantines a file on its own."
+            )
     # The refusal line goes to stderr on both paths: a scan is not a clean
     # result, and the exit code has to stay 0 so a pipeline keeps working.
     # Thousands of paths would be noise here; --json carries every one of them.

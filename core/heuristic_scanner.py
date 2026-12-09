@@ -133,6 +133,10 @@ WEIGHTS = {
     "no_import_directory": 20,
     "wx_plus_injection": 15,
     "packed_loader_profile": 20,
+    # The optional model score is context, not a rule. It weighs nothing so it
+    # cannot move the score or the verdict; it is here so the number appears in
+    # the same evidence list as everything else and a person can read it.
+    "ml_model": 0,
 }
 
 # No single family of evidence may carry a verdict on its own by repeating.
@@ -160,6 +164,7 @@ CATEGORY = {
     "no_import_directory": "packing",
     "wx_plus_injection": "structure",
     "packed_loader_profile": "structure",
+    "ml_model": "context",
 }
 
 CATEGORY_CAPS = {
@@ -278,6 +283,7 @@ class HeuristicScanner:
                     "sha256": sha256,
                     "md5": hashlib.md5(data).hexdigest(),
                 })
+                cls._annotate_ml(native, data)
                 return native
             except Exception:
                 pass
@@ -333,7 +339,7 @@ class HeuristicScanner:
                 f"Risk score {score} from the combined heuristics; no single rule named"
             )
 
-        return {
+        result = {
             "filename": filename,
             "filepath": filepath,
             "filesize_bytes": size,
@@ -350,11 +356,37 @@ class HeuristicScanner:
             "verdict": verdict,
             "findings": findings,
         }
+        cls._annotate_ml(result, data)
+        return result
 
     # -- scoring ------------------------------------------------------------
     @staticmethod
     def _add(signals: dict, name: str, detail: str):
         signals.setdefault(name, []).append(detail)
+
+    @classmethod
+    def _annotate_ml(cls, result: dict, data: bytes) -> None:
+        """Add the optional model score as context evidence.
+
+        The score never changes the verdict: it is recorded as a zero-weight
+        signal so it lands in the same evidence list as the rules, and the
+        structured copy in ``result['ml']`` is there for anything that wants
+        the number without parsing the sentence. Off by default, and silent
+        when the optional dependencies are missing.
+        """
+        try:
+            from core.ml import engine as ml_engine
+        except Exception:
+            return
+        evidence = ml_engine.evidence_for(data)
+        if not evidence:
+            return
+        signals = result.get("signals")
+        if not isinstance(signals, dict):
+            signals = {}
+            result["signals"] = signals
+        cls._add(signals, "ml_model", evidence["text"])
+        result["ml"] = {"score": evidence["score"], "model": evidence["model"]}
 
     @classmethod
     def score_signals(cls, signals: dict):

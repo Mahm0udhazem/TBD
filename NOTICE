@@ -7,3 +7,12 @@ whose own license metadata names a different licence are not included.
 This product includes YARA rules from ReversingLabs,
 https://github.com/reversinglabs/reversinglabs-yara-rules, licensed under the
 MIT License. The licence text is in signatures/reversinglabs/LICENSE.
+
+This product includes a static PE classifier trained on the EMBER 2018
+dataset, https://github.com/elastic/ember. The EMBER data files are released
+under the MIT License (the EMBER source code is AGPL-3.0; no EMBER source code
+is included here, and none is used at run time). The weights in
+core/ml/model.json.gz were trained on 90,000 labelled feature vectors sampled
+from 120 of the 400 EMBER 2018 training shards on 2026-12-09, using this
+project's own feature extractor. The dataset itself is not redistributed: only
+the trained weights are shipped.

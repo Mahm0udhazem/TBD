@@ -566,6 +566,9 @@ class Bridge(QObject):
         self._scan = {}
         self.scanChanged.emit()
         sensitivity = self.config.get("sensitivity", "Normal")
+        from core.ml import engine as ml_engine
+
+        ml_engine.configure(self.config)
 
         def worker():
             result = HeuristicScanner.scan_file(path, sensitivity)

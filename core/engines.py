@@ -33,6 +33,11 @@ class EngineHost:
     # -- construction -------------------------------------------------------
     def build(self):
         config = self.config
+        # The optional model score is wired here too, so a headless session and
+        # the desktop window agree about whether it is on.
+        from core.ml import engine as ml_engine
+
+        ml_engine.configure(config)
         auto_kill = bool(config.get("auto_kill", False))
         locations = config.get("canary_locations", {})
         extra = config.get("canary_extra_dirs", []) or []

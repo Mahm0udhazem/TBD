@@ -29,6 +29,7 @@ SCALAR_SPEC = {
     "auto_kill": ("bool",),
     "per_process_firewall": ("bool",),
     "use_signatures": ("bool",),
+    "use_ml_model": ("bool",),
     "lightweight": ("bool",),
     "start_minimized": ("bool",),
     "auto_start": ("bool",),
@@ -761,6 +762,9 @@ class HostActions:
             return False, f"{self.jobs.snapshot()['kind']} is still running."
         settings = self.settings_manager.settings if self.settings_manager else {}
         sensitivity = settings.get("sensitivity", "Normal")
+        from core.ml import engine as ml_engine
+
+        ml_engine.configure(settings)
 
         if quick:
             def work():

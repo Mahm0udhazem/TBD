@@ -35,6 +35,10 @@ DEFAULT_SETTINGS = {
     # the one file it already knows by hash, and the bundled set is local,
     # offline and cheap, so there is no cost to a user who never adds to it.
     "use_signatures": True,
+    # Off by default. The static model adds a score to the evidence list and
+    # nothing else: it cannot change a verdict, and it needs optional
+    # dependencies (numpy, LIEF) that a base install does not carry.
+    "use_ml_model": False,
     "sensitivity": "Normal",
     "lightweight": False,
     "poll_seconds": 1.0,
