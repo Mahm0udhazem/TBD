@@ -679,7 +679,7 @@ const I18N = {
     "how.title": "Watch, score, then act. In that order.",
     "how.lede": "One false positive that ends a production process is worse than the threat it guessed at. So the scoring and the acting are separate steps, and the acting is off until you ask for it.",
     "step.watch.t": "Watch",
-    "step.watch.b": "Canaries, the auth log, autostart entries, connections, and the folders you picked. The poll interval is a setting, not a secret: 30 seconds by default, slower in lightweight mode.",
+    "step.watch.b": "Canaries, the auth log, autostart entries, connections, and the folders you picked. The poll interval is a setting, not a secret: <code>poll_seconds</code>, 1 second by default, doubled in lightweight mode. The file guard falls back to a 30 second sweep where OS events are missing.",
     "step.score.t": "Score",
     "step.score.b": "Each match adds to a score out of 100: a parent-child table, entropy above 7.2, known packer section names, imports from the injection families, ransom-note phrases. Sensitivity moves the line: Normal calls 60 malicious, High 50, Strict 40.",
     "step.act.t": "Act",
@@ -795,7 +795,7 @@ const I18N = {
     "how.title": "يراقب، يحسب، وبعدين يتصرف. بالترتيب ده.",
     "how.lede": "إنذار كاذب واحد يقفل عملية شغالة على السيرفر أوحش من التهديد اللي خمّنه. عشان كده الحساب والتصرف خطوتين منفصلتين، والتصرف مقفول لحد ما تطلبه.",
     "step.watch.t": "يراقب",
-    "step.watch.b": "الطُعم، سجل الدخول، إدخالات التشغيل التلقائي، الاتصالات، والفولدرات اللي اخترتها. مدة الفحص إعداد مش سر: 30 ثانية افتراضياً، وأبطأ في الوضع الخفيف.",
+    "step.watch.b": "الطُعم، سجل الدخول، إدخالات التشغيل التلقائي، الاتصالات، والفولدرات اللي اخترتها. مدة الفحص إعداد مش سر: <code>poll_seconds</code>، ثانية واحدة افتراضياً، وبتتضاعف في الوضع الخفيف. وحارس الملفات بيرجع لمسح كل 30 ثانية لو أحداث النظام مش متاحة.",
     "step.score.t": "يحسب",
     "step.score.b": "كل مطابقة بتضيف لدرجة من 100: جدول الأب والابن، إنتروبي فوق 7.2، أسماء باكر معروفة، استيراد من عائلات الحقن، عبارات الفدية. الحساسية بتحرّك الخط: عادي 60، عالي 50، صارم 40.",
     "step.act.t": "يتصرف",
@@ -1839,4 +1839,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-  </html>
+      </html>
