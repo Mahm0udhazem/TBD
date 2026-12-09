@@ -37,7 +37,9 @@ def test_ransom_note_phrase_is_flagged():
         b"Your personal files are encrypted. Send bitcoin to the .onion address.",
         "README.txt",
     )
-    assert report["risk_score"] >= 50
+    # Two ransom phrases cap the strings family at 30: on its own that is
+    # worth looking at, not a conviction.
+    assert report["risk_score"] >= 30
     assert any("Ransom note" in item for item in report["findings"])
     assert report["verdict"] in ("SUSPICIOUS", "MALICIOUS")
 
@@ -65,7 +67,8 @@ def test_hash_is_stable():
 def test_signature_pattern_match():
     signatures = {"hashes": [], "patterns": ["certutil -urlcache"], "rules": ""}
     result = check_bytes(b"cmd /c certutil -urlcache -f http://x y", signatures)
-    assert result["score"] >= 40
+    assert result["score"] == 20
+    assert result["kinds"]["pattern"] == 1
     assert result["findings"]
 
 
@@ -218,3 +221,49 @@ def test_panel_requires_its_token():
             urllib.request.urlopen("http://127.0.0.1:8899/wrong-token/", timeout=5)
     finally:
         panel.stop()
+
+
+# ------------------------------------- signature defaults and stated reasons ---
+
+def test_signatures_are_on_by_default():
+    """A default scan has to consult the hashes the build ships."""
+    from core.settings_manager import DEFAULT_SETTINGS
+
+    assert DEFAULT_SETTINGS["use_signatures"] is True
+
+
+def test_combined_verdict_takes_the_higher_of_both_layers():
+    from core.cli import combined_verdict
+
+    assert combined_verdict(90, "CLEAN", "Normal") == "MALICIOUS"
+    assert combined_verdict(40, "CLEAN", "Normal") == "SUSPICIOUS"
+    assert combined_verdict(10, "CLEAN", "Normal") == "CLEAN"
+    assert combined_verdict(10, "MALICIOUS", "Normal") == "MALICIOUS"
+    assert combined_verdict(50, "CLEAN", "High") == "MALICIOUS"
+
+
+def test_a_flagged_verdict_always_names_a_reason():
+    """No MALICIOUS or SUSPICIOUS verdict may carry an empty findings list."""
+    samples = [
+        b"MZ" + bytes(range(256)) * 64 + b"your personal files are encrypted",
+        b"powershell -enc AAAA" + bytes(range(256)) * 32,
+        b"certutil -urlcache -f http://x",
+        b"plain text" * 100,
+    ]
+    for data in samples:
+        report = HeuristicScanner.scan_bytes(data, "sample.bin", "Normal")
+        if report["verdict"] != "CLEAN":
+            assert report["findings"], report["verdict"]
+
+
+def test_one_family_of_evidence_alone_is_not_malicious():
+    """Packed and nothing else is what every installer looks like."""
+    data = b"MZ" + bytes(range(256)) * 64
+    report = HeuristicScanner.scan_bytes(data, "installer.exe", "Normal")
+    assert report["verdict"] != "MALICIOUS"
+
+
+def test_a_hash_match_alone_is_malicious():
+    signals = {"hash": ["Known malicious SHA-256: " + "de" * 32]}
+    score, categories, _findings = HeuristicScanner.score_signals(signals)
+    assert HeuristicScanner.verdict_for(score, categories, signals, "Normal") == "MALICIOUS"
