@@ -1,5 +1,11 @@
 #define MyAppName "TBD"
-#define MyAppVersion "2.0.0"
+; The version is not written here. It comes from core/version.py, passed in
+; by the build as /DMyAppVersion=<version>. A literal here is how the
+; installer once shipped labelled 2.0.0 while the app said 2.3.1: Windows
+; showed the old number in Apps & features and the app showed the new one.
+#ifndef MyAppVersion
+  #error MyAppVersion is not defined. Build with ISCC /DMyAppVersion=<version from core/version.py>, or let the release workflow do it.
+#endif
 #define MyAppPublisher "TBD Project"
 #define MyAppExeName "TBD.exe"
 
