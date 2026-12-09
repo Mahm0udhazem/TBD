@@ -437,6 +437,94 @@ ScrollView {
                     }
 
                     Row {
+                        title: bridge.strings.set_mobile
+                        description: bridge.strings.set_mobile_desc
+                        Toggle {
+                            checked: page.integrations.mobile_running === true
+                            onToggled: bridge.mobileToggle(checked)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: page.integrations.mobile_running === true
+                        Label {
+                            Layout.fillWidth: true
+                            text: bridge.strings.set_mobile_running + ": "
+                                  + (page.integrations.mobile_url || "")
+                            color: Theme.accent
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideMiddle
+                        }
+                        Btn {
+                            text: bridge.strings.set_mobile_pair
+                            onClicked: bridge.mobilePair()
+                            background: Rectangle {
+                                radius: Theme.radiusSmall
+                                color: Theme.surfaceAlt
+                                border.color: Theme.border
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSmall
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: (page.integrations.mobile_code || "") !== ""
+                        text: bridge.strings.set_mobile_code + ": "
+                              + (page.integrations.mobile_code || "")
+                        color: Theme.text
+                        font.pixelSize: Theme.fontTitle
+                        font.letterSpacing: 2
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: (page.integrations.mobile_devices || []).length === 0
+                        text: bridge.strings.set_mobile_none
+                        color: Theme.faint
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.WordWrap
+                    }
+                    Repeater {
+                        model: page.integrations.mobile_devices || []
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label {
+                                Layout.fillWidth: true
+                                text: (modelData.label || "phone") + "   " + (modelData.created || "")
+                                color: Theme.faint
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Btn {
+                                text: bridge.strings.set_mobile_revoke
+                                onClicked: bridge.mobileRevoke(modelData.id)
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: Theme.surfaceAlt
+                                    border.color: Theme.border
+                                }
+                                contentItem: Label {
+                                    text: parent.text
+                                    color: Theme.text
+                                    font.pixelSize: Theme.fontSmall
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Theme.border
+                    }
+
+                    Row {
                         title: bridge.strings.set_feeds
                         description: bridge.strings.set_feeds_desc
                         Toggle {

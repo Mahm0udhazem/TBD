@@ -546,7 +546,8 @@ class MobileApp:
         if not self.pairing.consume(code):
             self.note("MOBILE", f"Pairing attempt from {client or 'an unknown address'} "
                                 f"refused: wrong or expired code.")
-            return False, "That code is wrong or has expired. Run `tbd mobile pair` again.", None
+            return False, ("That code is wrong or has expired. Get a new one on the computer: "
+                           "Settings, Phone app, Pair a phone."), None
         token, record = self.devices.add(label)
         self.note("MOBILE", f"Paired a phone from {client or 'an unknown address'} "
                             f"as {record['label']} ({record['id']}).")
@@ -719,7 +720,8 @@ class _Handler(BaseHTTPRequestHandler):
                                f"{self.client_address[0]}.",
                      key="unpaired:" + str(self.client_address[0]), window=600)
             self._json(401, {"error": "unpaired",
-                             "detail": "Pair this phone from the host with `tbd mobile pair`."})
+                             "detail": ("Pair this phone from the computer: Settings, Phone app, "
+                                        "Pair a phone.")})
             return None
         return record
 
@@ -782,7 +784,8 @@ class _Handler(BaseHTTPRequestHandler):
                 app.note("MOBILE", f"Pairing from {client} blocked: too many attempts.",
                          key="pairlimit:" + client, window=600)
                 self._json(429, {"error": "too many attempts",
-                                 "detail": "Wait a few minutes, then run `tbd mobile pair` again."})
+                                 "detail": ("Wait a few minutes, then get a new code on the computer: "
+                                        "Settings, Phone app, Pair a phone.")})
                 return
             body = self._body()
             ok, message, result = app.pair(body.get("code", ""), body.get("label", ""), client)

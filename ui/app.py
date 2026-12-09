@@ -118,6 +118,11 @@ class Bridge(QObject):
         self._fw_command = ""
         self._feed_status = self.feeds.status()
 
+        self._mobile_code = ""
+        self.mobile = self._build_mobile()
+        if self.config["mobile"].get("enabled"):
+            self.mobile.start()
+
         self._log("START", "TBD " + __version__ + " ready.")
         psutil.cpu_percent(interval=None)
 
@@ -380,6 +385,12 @@ class Bridge(QObject):
             "panel_url": self.panel.url() if panel_running else "",
             "panel_port": self.config["panel"].get("port", 8787),
             "panel_token": self.panel.token,
+            "mobile_enabled": bool(self.config["mobile"].get("enabled")),
+            "mobile_running": self.mobile.running(),
+            "mobile_url": self.mobile.url() if self.mobile.running() else "",
+            "mobile_code": self._mobile_code,
+            "mobile_remote": bool(self.mobile.remote_enabled),
+            "mobile_devices": self.mobile.devices.list(),
             "feeds_enabled": bool(self.config["feeds"].get("enabled")),
             "feeds_count": self._feed_status.get("count", 0),
             "feeds_last": self._feed_status.get("last_sync", ""),
@@ -434,6 +445,7 @@ class Bridge(QObject):
         self.guard.stop()
         self.telegram.stop()
         self.panel.stop()
+        self.mobile.stop()
 
     @Slot(str)
     def requestPage(self, name):
@@ -795,6 +807,35 @@ class Bridge(QObject):
         self.settings_manager.save_settings(self.config)
         self.settingsChanged.emit()
 
+    @Slot(bool)
+    def mobileToggle(self, enabled):
+        if enabled:
+            ok, message, url = self.mobile.start()
+            if ok:
+                self.config["mobile"]["enabled"] = True
+                self.settings_manager.save_settings(self.config)
+            self.toast.emit("OK" if ok else "ERROR", message + (" " + url if ok else ""))
+        else:
+            self.mobile.stop()
+            self.config["mobile"]["enabled"] = False
+            self._mobile_code = ""
+            self.settings_manager.save_settings(self.config)
+            self.toast.emit("OK", I18n.t("set_mobile_stopped"))
+        self.settingsChanged.emit()
+
+    @Slot()
+    def mobilePair(self):
+        self._mobile_code = self.mobile.create_pairing_code()
+        self.toast.emit("OK", I18n.t("set_mobile_code") + " " + self._mobile_code)
+        self.settingsChanged.emit()
+
+    @Slot(str)
+    def mobileRevoke(self, device_id):
+        ok = self.mobile.devices.revoke(str(device_id or ""))
+        self.toast.emit("OK" if ok else "ERROR",
+                   I18n.t("set_mobile_revoked") if ok else I18n.t("set_mobile_no_device"))
+        self.settingsChanged.emit()
+
     @Slot()
     def telegramTest(self):
         ok, message = self.telegram.test()
@@ -984,6 +1025,26 @@ class Bridge(QObject):
         self._firewall_timer.setInterval(self._firewall_interval())
         self.statsChanged.emit()
         self.themeChanged.emit()
+
+    def _build_mobile(self):
+        """The phone app, wired to the same objects this window uses.
+
+        The desktop build has no console, so `TBD.exe mobile pair` prints into
+        nothing. This is how a phone gets paired from the window: the same
+        MobileApp the CLI serves, built around the shields that are already
+        running here.
+        """
+        from core.cli import _mobile_app
+
+        return _mobile_app(
+            self.config,
+            host=self.host,
+            guard=self.guard,
+            events=lambda: [f"{item['time']} {item['category']} {item['message']}"
+                            for item in self._logs[:15]],
+            settings_manager=self.settings_manager,
+            on_event=self._log,
+        )
 
     def _panel_state(self) -> dict:
         return build_state(self.host, self.firewall, self.guard,

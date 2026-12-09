@@ -114,6 +114,12 @@ tbd mobile pair
 tbd mobile start
 ```
 
+**From the window**, which is what the Windows build has: **Settings**, the
+**Phone app** switch, then **Pair a phone**. The address and the six digit code
+appear on that row, and a list of paired phones sits under it with a Remove
+button each. The window has no console, so this is the way in on a desktop
+install; the commands below are for a source install or the Linux binary.
+
 `tbd mobile start` prints the address, something like
 `http://192.168.1.20:8788/`. Open that on the phone, type the six digits, and
 the phone is paired. The cookie it keeps is what lets it back in later, so the
@@ -218,6 +224,9 @@ own footer says the same thing about background alerts, so the phone never
 implies more than it does.
 
 ## Commands
+
+In the window: Settings, Phone app. From a terminal on a source install, the
+same thing as `python TBD.py mobile ...`:
 
 ```bash
 tbd mobile status [--json]     what the app is doing, and how many phones

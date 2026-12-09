@@ -201,7 +201,7 @@ def cmd_run(args) -> int:
         ok, message, url = mobile_app.start()
         if ok:
             write("MOBILE", f"Phone app listening at {url}")
-            write("MOBILE", "Pair a phone with `tbd mobile pair`." if not mobile_app.remote_enabled
+            write("MOBILE", "Pair a phone in Settings, Phone app, or with `tbd mobile pair`." if not mobile_app.remote_enabled
                   else "Remote access is on: tunnel requests over https with a paired phone are served.")
         else:
             write("MOBILE", "Phone app did not start: " + message)
