@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `tbd scan` no longer reports full coverage of files it refused to open. The
+  refusals were always correct, but the walk dropped symlinks and special files
+  before the scanner saw them and the summary said "Scanned 40 file(s), 0
+  flagged" while six files were never looked at. Refusals are now classified
+  with `lstat` and the `S_IS*` tests, so nothing is followed or opened, and
+  reported two ways: one stderr line with the counts per reason, and a `skipped`
+  array in `--json` with the reason for each path. Paths are recorded as typed,
+  so the array diffs cleanly across machines, a directory passed as the root is
+  not counted as a refusal, and the exit code is unchanged. Reported by
+  @hamids-ai-automations in #2.
+
 ### Changed
 - A release note now opens with the platforms that release actually carries,
   generated from the artifacts that were built, so a missing dmg reads as a

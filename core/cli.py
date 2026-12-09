@@ -234,8 +234,14 @@ def cmd_run(args) -> int:
 
 
 def _iter_files(root):
-    """Walk a tree lazily. Building the whole list first is what made
-    `tbd scan /` on a server hold every path in memory before scanning one."""
+    """Walk a tree lazily, and hand back everything that is not a directory.
+
+    Building the whole list first is what made `tbd scan /` on a server hold
+    every path in memory before scanning one. Symlinks, FIFOs, sockets and
+    devices are yielded rather than dropped: the scanner refuses them, and a
+    refusal nobody hears about is how a scan reports full coverage of a folder
+    it only half looked at.
+    """
     stack = [str(root)]
     while stack:
         current = stack.pop()
@@ -245,12 +251,39 @@ def _iter_files(root):
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
-                        elif entry.is_file(follow_symlinks=False):
+                        else:
                             yield Path(entry.path)
                     except OSError:
                         continue
         except OSError:
             continue
+
+
+def classify_refusal(path) -> str:
+    """Why a path cannot be scanned, decided without opening it.
+
+    lstat and the S_IS* tests read the directory entry only, so the "never
+    follow a link, never read the file" guarantee holds: a scan cannot be
+    walked into /dev/zero or outside the folder the user named.
+    """
+    import stat
+
+    try:
+        info = os.lstat(str(path))
+    except PermissionError:
+        return "unreadable"
+    except OSError:
+        return "not found"
+    mode = info.st_mode
+    if stat.S_ISLNK(mode):
+        return "symbolic link"
+    if stat.S_ISDIR(mode):
+        return "directory"
+    if not stat.S_ISREG(mode):
+        return "not a regular file"
+    if not os.access(str(path), os.R_OK):
+        return "unreadable"
+    return ""
 
 
 def _excluded(path, patterns) -> bool:
@@ -265,6 +298,22 @@ def _excluded(path, patterns) -> bool:
     return False
 
 
+def _refusal_line(refused) -> str:
+    """One line, grouped by reason, in a fixed order."""
+    counts = {}
+    for item in refused:
+        counts[item["reason"]] = counts.get(item["reason"], 0) + 1
+    order = ["symbolic link", "not a regular file", "unreadable", "not found", "directory"]
+    parts = []
+    for reason in order + [key for key in sorted(counts) if key not in order]:
+        count = counts.get(reason)
+        if not count:
+            continue
+        label = reason if count == 1 or not reason.endswith("link") else reason + "s"
+        parts.append(f"{count} {label}")
+    return f"{len(refused)} file(s) not scanned: " + ", ".join(parts)
+
+
 def cmd_scan(args) -> int:
     from core.heuristic_scanner import HeuristicScanner
     from core.signature_engine import check_file, load_signatures
@@ -275,27 +324,44 @@ def cmd_scan(args) -> int:
     excludes = list(getattr(args, "exclude", None) or [])
 
     def candidates():
+        """Yield (path to open, path as the user typed it).
+
+        The second is what goes into the report, so a scan of `src/` on two
+        machines produces the same array instead of two absolute paths that
+        differ at the home directory.
+        """
         for item in args.paths:
             path = Path(item).expanduser()
             if path.is_dir():
+                root = str(item).rstrip("/") or item
                 for found in _iter_files(path):
                     if not _excluded(found, excludes):
-                        yield found
-            elif path.is_file():
+                        try:
+                            display = f"{root}/{found.relative_to(path)}"
+                        except ValueError:
+                            display = str(found)
+                        yield found, display
+            elif path.exists() or os.path.lexists(str(path)):
+                # Anything else that exists is handed to the scanner, which
+                # refuses it. A FIFO or a link named on the command line is a
+                # refusal to report, not a path that went missing.
                 if not _excluded(path, excludes):
-                    yield path
+                    yield path, item
             else:
                 print(f"Not found: {item}", file=sys.stderr)
 
     results = []
+    refused = []
     scanned = 0
     skipped = 0
-    for path in candidates():
+    for path, display in candidates():
         if scanned >= args.limit:
             skipped += 1
             continue
         report = HeuristicScanner.scan_file(str(path), sensitivity)
         if "error" in report:
+            reason = classify_refusal(path) or str(report.get("error", "")).strip() or "refused"
+            refused.append({"path": display, "reason": reason})
             continue
         scanned += 1
         signature = check_file(path, signatures) if signatures else {"findings": [], "score": 0}
@@ -314,7 +380,7 @@ def cmd_scan(args) -> int:
                 entry["sampled"] = True
             results.append(entry)
 
-    payload = {"scanned": scanned, "flagged": results}
+    payload = {"scanned": scanned, "flagged": results, "skipped": refused}
     if skipped:
         payload["not_scanned_due_to_limit"] = skipped
     if args.json:
@@ -326,6 +392,11 @@ def cmd_scan(args) -> int:
         for item in results:
             mark = " (sampled)" if item.get("sampled") else ""
             print(f"  [{item['score']:>3}] {item['verdict']:<10} {item['path']}{mark}")
+    # The refusal line goes to stderr on both paths: a scan is not a clean
+    # result, and the exit code has to stay 0 so a pipeline keeps working.
+    # Thousands of paths would be noise here; --json carries every one of them.
+    if refused:
+        print(_refusal_line(refused), file=sys.stderr)
     return 1 if any(item["verdict"] == "MALICIOUS" for item in results) else 0
 
 

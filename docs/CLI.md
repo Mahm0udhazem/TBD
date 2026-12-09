@@ -100,6 +100,13 @@ python TBD.py scan FILE [FILE ...] [--json] [--limit N]
 Static analysis of files or folders. Exit code `1` if any file came back
 `MALICIOUS`, which makes it usable in a shell pipeline.
 
+Symbolic links, FIFOs, sockets, devices and files it cannot read are refused
+rather than followed or opened, and a scan says so: one line on stderr with the
+counts per reason, and a `skipped` array in `--json` with a reason for each
+path, recorded as you typed it. The exit code is unchanged by a refusal, so a
+clean tree with links in it still exits `0`; the line on stderr is how a
+pipeline notices that not everything was looked at.
+
 ## firewall
 
 ```
