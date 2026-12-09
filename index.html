@@ -1602,6 +1602,9 @@ const DEMO = (() => {
             `<a class="dl-btn" href="${RELEASE_PAGE + r.tag}" target="_blank" rel="noopener">${I18N[lang]["dl.notes"]}</a>`}
         </div>
       </div>`).join("");
+
+    // cards rebuilt on a language switch must not stay behind the reveal animation
+    $$(".reveal:not(.in)", $("#dlTop")).forEach((el) => el.classList.add("in"));
   }
 
   /* ---------- download state ---------- */
@@ -1832,4 +1835,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-</html>
+    </html>
