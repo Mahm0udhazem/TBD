@@ -481,18 +481,18 @@ select.inp{appearance:none;cursor:pointer}
 <section class="hero" id="top">
   <canvas class="hero-canvas" id="heroCanvas" aria-hidden="true"></canvas>
   <div class="hero-inner">
-    <p class="eyebrow reveal"><span class="dot"></span><span data-t="hero.eyebrow">Open source · GPL-3.0 · v2.3.1 out now</span></p>
+    <p class="eyebrow reveal"><span class="dot"></span><span data-t="hero.eyebrow">Open source · GPL-3.0 · v2.3.2 out now</span></p>
     <h1 class="reveal" data-t="hero.title">Protection that never phones home.</h1>
     <p class="lede reveal" data-t="hero.lede">TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 22 MB of memory. No account, no cloud, no telemetry.</p>
     <div class="hero-cta reveal">
       <a class="btn btn-primary" href="#demo" data-t="hero.cta1">Try the interface</a>
-      <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.1</a>
+      <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.2</a>
     </div>
     <ul class="hero-stats reveal">
-      <li><b data-count="22.3" data-decimals="1" data-suffix=" MB">22.3 MB</b><span data-t="stat.rss">idle memory</span></li>
+      <li><b data-count="20.9" data-decimals="1" data-suffix=" MB">20.9 MB</b><span data-t="stat.rss">idle memory</span></li>
       <li><b data-count="0" data-decimals="1" data-suffix="%">0.0%</b><span data-t="stat.cpu">idle CPU</span></li>
-      <li><b data-count="60" data-suffix=" MB/s">60 MB/s</b><span data-t="stat.scan">scan speed</span></li>
-      <li><b data-count="358">358</b><span data-t="stat.tests">tests in the suite</span></li>
+      <li><b data-count="56.6" data-decimals="1" data-suffix=" MB/s">56.6 MB/s</b><span data-t="stat.scan">scan speed</span></li>
+      <li><b data-count="372">372</b><span data-t="stat.tests">tests in the suite</span></li>
     </ul>
     <p class="hero-note" data-t="stat.note">Measured at commit cbef17c: tbd bench on one core, and the full suite passing.</p>
   </div>
@@ -637,16 +637,16 @@ const I18N = {
     "nav.how": "How it works",
     "nav.contribute": "Take part",
 
-    "hero.eyebrow": "Open source · GPL-3.0 · v2.3.1 out now",
+    "hero.eyebrow": "Open source · GPL-3.0 · v2.3.2 out now",
     "hero.title": "Protection that never phones home.",
-    "hero.lede": "TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 22 MB of memory. No account, no cloud, no telemetry.",
+    "hero.lede": "TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 21 MB of memory. No account, no cloud, no telemetry.",
     "hero.cta1": "Try the interface",
-    "hero.cta2": "Download v2.3.1",
+    "hero.cta2": "Download v2.3.2",
     "stat.rss": "idle memory",
     "stat.cpu": "idle CPU",
     "stat.scan": "scan speed",
     "stat.tests": "tests in the suite",
-    "stat.note": "Measured at commit cbef17c: tbd bench on a single core, and the full suite passing at that head.",
+    "stat.note": "Measured at commit 13d8045: tbd bench on a single core, and 372 tests passing at that head, 2 skipped.",
 
     "what.eyebrow": "What it is",
     "what.title": "Five shields, one process, zero network calls.",
@@ -721,13 +721,13 @@ const I18N = {
     "how.fw": "Firewall backends",
     "how.fwBody": "Windows uses PowerShell NetSecurity, Linux uses iptables chains TBD-IN and TBD-OUT, macOS uses a pf anchor. Linux and macOS run a blocklist, so an allow rule would do nothing, and the interface says so instead of writing one.",
     "how.bench": "Numbers, not adjectives",
-    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit cbef17c: 22.3 MB RSS, 0.00% idle CPU, 60 MB/s, 0.8 ms per file, and 358 tests passing at the same head. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
+    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit 13d8045: 20.9 MB RSS, 0.00% idle CPU, 56.6 MB/s, 0.9 ms per file, and 372 tests passing at the same head, 2 skipped. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
 
     "lim.eyebrow": "Limits",
     "lim.title": "What it will not do.",
     "lim.lede": "These are the edges of the design, not a disclaimer paragraph. If a claim on this page is not backed by the code, that is a bug in the page and we want the issue.",
     "lim.kernel": "Not a kernel driver. Process, connection and persistence checks are userland polling, so a rootkit that hides from psutil is invisible to them.",
-    "lim.vendor": "Not a signature vendor. The bundled set is 1 hash, 10 ASCII patterns and 5 rules. The update path is built, but no release key is pinned, so <code>tbd update install</code> refuses every bundle today.",
+    "lim.vendor": "Not a signature vendor. The bundled set is 1 hash, 10 ASCII patterns and 5 rules. The update path is real: the release public key is pinned, CI signs a fresh bundle daily, and an install picks it up on its own, but what arrives is assembled from public feeds and is small.",
     "lim.quarantine": "Quarantine is not always encrypted. With the optional Rust core it is AES-GCM. Without it, a fixed XOR mask that stops execution but is obfuscation, not encryption, and the key sits next to the vault.",
     "lim.ipv6": "Linux and macOS are IPv4 only. ip6tables is not touched. macOS rules do not survive a reboot until you add two lines to /etc/pf.conf once, because TBD will not edit that file.",
     "lim.feeds": "The blocklist needs an abuse.ch Auth-Key since 21 October 2026. Without one, a sync only caches the handful of addresses the keyless source returns.",
@@ -762,16 +762,16 @@ const I18N = {
     "nav.how": "بيشتغل إزاي",
     "nav.contribute": "شارك",
 
-    "hero.eyebrow": "مفتوح المصدر · GPL-3.0 · نسخة 2.3.1 نزلت",
+    "hero.eyebrow": "مفتوح المصدر · GPL-3.0 · نسخة 2.3.2 نزلت",
     "hero.title": "حماية مش محتاجة نت، ولا حساب، ولا سيرفر بتاعنا.",
-    "hero.lede": "TBD طبقة حماية للسيرفرات وأجهزة المستخدمين: ملفات طُعم، تحليل سلوك العمليات، خزنة حجر، وحارس ضد التخمين. كله بيشتغل على الجهاز نفسه، من غير إنترنت، وفي حدود 22 ميجا من الذاكرة.",
+    "hero.lede": "TBD طبقة حماية للسيرفرات وأجهزة المستخدمين: ملفات طُعم، تحليل سلوك العمليات، خزنة حجر، وحارس ضد التخمين. كله بيشتغل على الجهاز نفسه، من غير إنترنت، وفي حدود 21 ميجا من الذاكرة.",
     "hero.cta1": "جرّب الواجهة",
-    "hero.cta2": "نزّل نسخة 2.3.1",
+    "hero.cta2": "نزّل نسخة 2.3.2",
     "stat.rss": "ذاكرة وهو ساكت",
     "stat.cpu": "معالج وهو ساكت",
     "stat.scan": "سرعة الفحص",
     "stat.tests": "اختبار في السويت",
-    "stat.note": "القياس على الكوميت cbef17c: tbd bench على نواة واحدة، والسويت كله بيعدّي على نفس النسخة.",
+    "stat.note": "القياس على الكوميت 13d8045: tbd bench على نواة واحدة، و372 اختبار بيعدّوا على نفس النسخة، و2 متخطيين.",
 
     "what.eyebrow": "إيه هو",
     "what.title": "خمس دروع، عملية واحدة، وصفر اتصال بالنت.",
@@ -846,13 +846,13 @@ const I18N = {
     "how.fw": "أنظمة الجدار المدعومة",
     "how.fwBody": "ويندوز بيستخدم PowerShell NetSecurity، لينكس بيستخدم iptables بسلسلتين TBD-IN وTBD-OUT، والماك بيستخدم pf anchor. لينكس وماك بيشتغلوا بقائمة حجب، فقاعدة السماح مش هتعمل حاجة، والواجهة بتقول كده بدل ما تكتبها.",
     "how.bench": "أرقام مش كلام",
-    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهو ساكت عدّت 64 ميجا، أو المعالج عدّ 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت cbef17c: 22.3 ميجا، 0.00% معالج، 60 ميجا/ثانية، 0.8 مللي لكل ملف، و358 اختبار بيعدّوا على نفس النسخة. شغّل <code>tbd bench</code> على جهازك، الرقم اللي يهم هو رقمه.",
+    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهي ساكتة عدّت 64 ميجا، أو المعالج عدّى 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت 13d8045: 20.9 ميجا، 0.00% معالج، 56.6 ميجا/ثانية، 0.9 مللي لكل ملف، و372 اختبار بيعدّوا على نفس النسخة، و2 متخطيين. شغّل <code>tbd bench</code> على الجهاز اللي يهمك: الرقم ده هو اللي بيفرق.",
 
     "lim.eyebrow": "الحدود",
     "lim.title": "الحاجات اللي مش هيعملها.",
     "lim.lede": "دي حواف التصميم، مش فقرة تحذير. ولو فيه جملة على الصفحة دي الكود مش ساندها، دي مشكلة في الصفحة وإحنا عايزين نعرفها.",
     "lim.kernel": "مش درايفر في الكيرنل. فحص العمليات والاتصالات والاستمرارية بيتم من مساحة المستخدم، فروتكِت مستخبي من psutil مش هيشوفه.",
-    "lim.vendor": "مش شركة توقيعات. المجموعة المرفقة هاش واحد، و10 أنماط نصية، و5 قواعد. مسار التحديث موجود، بس مفيش مفتاح إصدار مثبّت، فـ<code>tbd update install</code> بيرفض أي حزمة دلوقتي.",
+    "lim.vendor": "مش شركة توقيعات. اللي متضمّن دلوقتي: هاش واحد، و10 أنماط ASCII، و5 قواعد. مسار التحديث حقيقي: المفتاح العام للريلز متثبّت في الكود، والـCI بيوقّع بندل جديد كل يوم، والتثبيت بياخده لوحده، بس اللي بيوصل متجمّع من مصادر عامة وصغير.",
     "lim.quarantine": "الحجر مش دايماً مشفّر. مع نواة Rust الاختيارية بيبقى AES-GCM. من غيرها بيبقى XOR ثابت بيمنع التنفيذ، وده تشويش مش تشفير، والمفتاح قاعد جنب الخزنة.",
     "lim.ipv6": "لينكس وماك IPv4 بس. ip6tables مش بيتمسّ. وقواعد الماك مش بتعيش بعد إعادة التشغيل غير لما تضيف سطرين في /etc/pf.conf مرة واحدة، لأن TBD مش بيعدّل الملف ده.",
     "lim.feeds": "قائمة الحجب محتاجة Auth-Key من abuse.ch من 21 أكتوبر 2026. من غيرها المزامنة بتحفظ الكام عنوان اللي المصدر المفتوح بيرجّعهم بس.",
@@ -885,7 +885,13 @@ const I18N = {
 /* Real release data, read from the GitHub releases API on 9 December 2026.
    Sizes are the exact byte counts the API reports. */
 const RELEASES = [
-  { tag: "v2.3.1", date: "2026-12-09", latest: true, assets: [
+  { tag: "v2.3.2", date: "2026-12-09", latest: true, assets: [
+    { name: "TBD_Setup.exe", os: "windows", kind: "installer", size: 57426448 },
+    { name: "TBD-portable-windows.zip", os: "windows", kind: "portable", size: 87562960 },
+    { name: "TBD-x86_64.AppImage", os: "linux", kind: "appimage", size: 287679680 },
+    { name: "TBD.dmg", os: "macos", kind: "dmg", size: 290402592 }
+  ]},
+  { tag: "v2.3.1", date: "2026-12-09", assets: [
     { name: "TBD_Setup.exe", os: "windows", kind: "installer", size: 57416215 },
     { name: "TBD-portable-windows.zip", os: "windows", kind: "portable", size: 87550565 },
     { name: "TBD-x86_64.AppImage", os: "linux", kind: "appimage", size: 287671488 },
@@ -1027,7 +1033,7 @@ const DEMO = (() => {
       t_replant: "4 canary files replanted.", t_end: "Process ended.", t_block: "Outbound traffic blocked for this program.",
       t_q: "File moved to quarantine.", t_restore: "File restored to its original path.", t_del: "File deleted.",
       t_rule: "Rule added.", t_rule_del: "Rule deleted.", t_unban: "Ban lifted.",
-      m_shields: "5 shields started.", m_ready: "TBD 2.3.1 ready.", m_isolate: "Host isolated by the operator.",
+      m_shields: "5 shields started.", m_ready: "TBD 2.3.2 ready.", m_isolate: "Host isolated by the operator.",
       m_restore: "Network interfaces restored.", m_replant: "Canaries replanted in 4 folders.",
       m_scan: "Scan finished: {v} — {n}", m_q: "Quarantined {n}", m_end: "Process {n} ended.", m_rule: "Firewall rule added.",
       demo_note: "Invented data"
@@ -1092,7 +1098,7 @@ const DEMO = (() => {
       t_replant: "4 ملفات طُعم اتزرعوا من جديد.", t_end: "العملية اتقفلت.", t_block: "اتحجب الاتصال الخارجي للبرنامج ده.",
       t_q: "الملف اتنقل للحجر.", t_restore: "الملف رجع لمساره الأصلي.", t_del: "الملف اتحذف.",
       t_rule: "القاعدة اتضافت.", t_rule_del: "القاعدة اتحذفت.", t_unban: "الحجب اترفع.",
-      m_shields: "5 دروع بدأت.", m_ready: "TBD 2.3.1 جاهز.", m_isolate: "الجهاز اتعزل بواسطة المستخدم.",
+      m_shields: "5 دروع بدأت.", m_ready: "TBD 2.3.2 جاهز.", m_isolate: "الجهاز اتعزل بواسطة المستخدم.",
       m_restore: "كروت الشبكة رجعت.", m_replant: "الطُعم اتزرع في 4 فولدرات.",
       m_scan: "الفحص خلص: {v} — {n}", m_q: "اتحجز {n}", m_end: "العملية {n} اتقفلت.", m_rule: "قاعدة جدار اتضافت.",
       demo_note: "بيانات متألفة"
@@ -1152,7 +1158,7 @@ const DEMO = (() => {
         ${NAV.map((n) => `<div class="grp">${t(n.g)}</div>` + n.items.map(([k, g]) =>
           `<div class="a-nav${S.page === k ? " active" : ""}" data-act="nav:${k}"><span class="g">${g}</span><span class="lbl">${t("nav_" + k)}</span></div>`
         ).join("")).join("")}
-        <div class="ver">v2.3.1 · ${t("demo_note")}</div>
+        <div class="ver">v2.3.2 · ${t("demo_note")}</div>
       </div>
       <div class="a-main" id="aMain"></div>
       <div class="toast"></div>
@@ -1499,9 +1505,9 @@ const DEMO = (() => {
     <div class="a-card">
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
         <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUQkQiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMEIwRTE0Ii8+CiAgPHJlY3QgeD0iMTI4IiB5PSI5NiIgd2lkdGg9IjI1NiIgaGVpZ2h0PSI3NCIgZmlsbD0iI0Y1QjMwMSIvPgogIDxyZWN0IHg9IjIxNyIgeT0iMTY5IiB3aWR0aD0iNzgiIGhlaWdodD0iMjQ3IiBmaWxsPSIjRTlFRkY5Ii8+Cjwvc3ZnPgo=" alt="" style="width:44px;height:44px;border-radius:11px">
-        <div><b style="font-size:15px">TBD 2.3.1</b><div style="color:var(--a-muted);font-size:11.5px">${t("tagline")}</div></div>
+        <div><b style="font-size:15px">TBD 2.3.2</b><div style="color:var(--a-muted);font-size:11.5px">${t("tagline")}</div></div>
       </div>
-      <div class="meter"><span>${t("version")}</span><b>2.3.1</b></div>
+      <div class="meter"><span>${t("version")}</span><b>2.3.2</b></div>
       <div class="meter"><span>${t("license")}</span><b>GPL-3.0</b></div>
       <div class="meter"><span>${t("repo")}</span><b style="font-family:var(--mono);font-size:10.5px">github.com/Mahm0udhazem/TBD</b></div>
       <p class="sub" style="margin:14px 0 0;line-height:1.7">${t("disclaimer")}</p>
@@ -1942,4 +1948,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-      </html>
+  </html>
