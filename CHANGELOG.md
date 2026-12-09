@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.3.2] - 2026-12-09
 
 ### Added
 - `scripts/install.sh`: one line installs TBD on Linux into `~/.local`, with no
@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every six hours (first attempt after 90 seconds), verifies the signature,
   installs a newer one and records the outcome. A machine with no network keeps
   the bundle it already has and the failure is recorded rather than raised.
+- The first signed bundle is published and a clean install picks it up with no
+  configuration: bundle `2026.12.09`, 100 hashes and 40 rules, where the seed
+  set it replaces had 1 hash and 5 rules. A bundle whose payload does not match
+  its manifest is refused before anything is unpacked.
 - Everything that reports on a scan now says which set it used: `tbd scan`
   prints the bundle version and its age, or says plainly that it is on the
   built-in seed set with nothing downloaded yet; `tbd update status` has an
