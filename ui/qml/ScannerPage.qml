@@ -182,7 +182,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         glyph: "\u25ce"
-                        title: bridge.strings.scan_ready
+                        title: bridge.strings.scan_idle
                         detail: bridge.strings.scan_placeholder
                     }
                 }
@@ -199,8 +199,9 @@ Item {
                         visible: bridge.scanFindings.length === 0
                         Layout.fillWidth: true
                         Layout.topMargin: 4
-                        glyph: "\u2713"
-                        title: bridge.strings.scan_no_findings
+                        glyph: bridge.scanMeta.length === 0 ? "\u25cc" : "\u2713"
+                        title: bridge.scanMeta.length === 0
+                               ? bridge.strings.scan_waiting : bridge.strings.scan_no_findings
                     }
                     Repeater {
                         model: bridge.scanFindings

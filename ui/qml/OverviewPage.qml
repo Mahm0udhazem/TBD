@@ -90,6 +90,25 @@ Item {
                         }
                     }
 
+                    ColumnLayout {
+                        spacing: 2
+                        visible: page.width > 760
+                        Layout.alignment: Qt.AlignTop
+                        Label {
+                            text: bridge.strings.dash_last_scan
+                            color: Theme.faint
+                            font.pixelSize: Theme.fontSmall
+                            Layout.alignment: Qt.AlignRight
+                        }
+                        Label {
+                            text: bridge.lastScanText
+                            color: Theme.text
+                            font.pixelSize: Theme.fontTitle
+                            font.bold: true
+                            Layout.alignment: Qt.AlignRight
+                        }
+                    }
+
 }
             }
 
@@ -323,6 +342,7 @@ Item {
                             font.pixelSize: Theme.fontSmall
                             Layout.fillWidth: true
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignLeft
                         }
                     }
                 }

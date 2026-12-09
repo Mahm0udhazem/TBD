@@ -129,9 +129,11 @@ is not a label on a tint, the element is wrong, not the colour.
   frame. They are never mirrored or reversed.
 - Arabic takes one extra pixel on every type step below the page heading. The
   theme does that itself when `rtl` is true, so a screen never hardcodes it.
-- Qt does not mirror text alignment on its own. Any label that fills its row
-  and holds a sentence sets `horizontalAlignment` from `Theme.rtl`. Log lines,
-  empty states and card prose are the places this matters.
+- A sentence in a label that fills its row must set `horizontalAlignment`
+  explicitly, even to `Text.AlignLeft`. Left unset, Qt leaves the text on the
+  physical left in Arabic; set, the value is mirrored for you, so one plain
+  `Text.AlignLeft` is correct in both directions. Log lines are where this
+  shows.
 
 ## The components, as they exist in `ui/qml`
 

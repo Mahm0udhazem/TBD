@@ -90,7 +90,7 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                             topPadding: 3
-                            horizontalAlignment: Theme.rtl ? Text.AlignRight : Text.AlignLeft
+                            horizontalAlignment: Text.AlignLeft
                         }
                     }
                 }

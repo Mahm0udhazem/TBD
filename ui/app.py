@@ -77,6 +77,7 @@ class Bridge(QObject):
         self._quarantine = []
         self._page = "overview"
         self._scan = {}
+        self._last_scan_at = ""
         self._scanning = False
         self._telemetry = {"cpu": 0.0, "ram": 0.0, "disk": 0.0}
         self._status = "protected"
@@ -273,6 +274,10 @@ class Bridge(QObject):
     @Property(str, notify=scanChanged)
     def scanPath(self):
         return self._scan.get("filepath", "")
+
+    @Property(str, notify=scanChanged)
+    def lastScanText(self):
+        return self._last_scan_at or "\u2014"
 
     @Property(bool, notify=scanChanged)
     def scanning(self):
@@ -595,7 +600,7 @@ class Bridge(QObject):
                 "risk_score": 0,
                 "verdict": "SUSPICIOUS" if report.get("threats") else "CLEAN",
                 "filesize_bytes": 0,
-                "findings": findings or [I18n.t("scan_no_findings")],
+                "findings": findings,
             }
             self._queue.put(("scan", result))
 
@@ -919,6 +924,7 @@ class Bridge(QObject):
                 self.telegram.notify(f"[{category}] {message}")
             elif kind == "scan":
                 self._scan = payload
+                self._last_scan_at = time.strftime("%H:%M")
                 self._scanning = False
                 self.scanChanged.emit()
             elif kind == "feeds":
