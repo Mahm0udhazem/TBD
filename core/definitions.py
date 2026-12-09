@@ -34,8 +34,20 @@ SIGNATURE = "manifest.sig"
 PAYLOADS = ("hashes.txt", "patterns.txt", "iocs.txt", "rules.yar")
 MAX_BUNDLE_BYTES = 256 * 1024 * 1024
 
+# Where a stock install looks for definitions when nobody passes --url. It is a
+# rolling release asset that the daily workflow replaces, so a user never has to
+# know a URL or set an environment variable to receive definitions.
+DEFAULT_BUNDLE_URL = ("https://github.com/Mahm0udhazem/TBD/releases/download/"
+                      "defs/defs.tbd")
+
 # Pin the release public key here (base64, 32 bytes). Empty means: refuse.
-PUBLIC_KEY_B64 = os.environ.get("TBD_DEFS_PUBLIC_KEY", "").strip()
+PUBLIC_KEY_B64 = os.environ.get(
+    "TBD_DEFS_PUBLIC_KEY",
+    # The release key generated for this project. Only the public half lives in
+    # the repository; the private half signs the daily bundle in CI and is never
+    # here. A stock install can verify definitions without setting anything.
+    "XFLyUgwE69jAKklCqyJB5dJbQKR2mH7Yct8GTIXKN+E=",
+).strip()
 
 
 class BundleError(Exception):

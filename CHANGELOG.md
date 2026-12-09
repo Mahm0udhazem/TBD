@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Definitions actually arrive. `core/signature_engine.py` now reads the bundle
+  `tbd update apply` installed, so an applied bundle is the one the scanner
+  matches against; before this, `load_signatures()` read only the seed file
+  shipped in the repository and an installed bundle was invisible to every scan.
+  A test installs a bundle containing one file's SHA-256 and asserts that file
+  is flagged.
+- The release key exists and its public half is pinned in
+  `core/definitions.py`, so a stock install verifies definitions without setting
+  anything. `tbd update apply` with no argument and no `--url` now downloads the
+  rolling bundle from the release asset the daily workflow replaces.
+- `.github/workflows/defs.yml` builds, signs and publishes that bundle daily:
+  MalwareBazaar hashes, the feed cache as network IOCs, and the repository's
+  pattern and rule files. It fails loudly when the signing key or the feed key
+  is missing, because an unsigned bundle is refused by every install.
+
+### Fixed
+- `scripts/make_defs_bundle.py` called the Ed25519 signing method on the class
+  instead of on the key, which returns None on this cryptography version. Every
+  bundle it built crashed before being written, so no bundle had ever been
+  produced by it.
+
 ### Changed
 - A fresh install is protected without anyone opening Settings. The rule engine,
   its bundled signature set, the real-time guard over Desktop, Documents,

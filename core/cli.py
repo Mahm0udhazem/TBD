@@ -1103,9 +1103,20 @@ def _bundle_source(args) -> bytes:
         })
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
-    if not getattr(args, "source", ""):
+    if getattr(args, "source", ""):
+        return Path(args.source).read_bytes()
+    from core import definitions
+
+    # Nobody should have to know a URL to receive definitions: a stock install
+    # looks at the rolling bundle the daily workflow publishes.
+    if not definitions.DEFAULT_BUNDLE_URL:
         raise ValueError("Give a bundle path, or --url for one on the network.")
-    return Path(args.source).read_bytes()
+    request = urllib.request.Request(definitions.DEFAULT_BUNDLE_URL, headers={
+        "User-Agent": "TBD/" + __version__,
+        "Accept": "application/octet-stream",
+    })
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
 
 
 def cmd_update(args) -> int:

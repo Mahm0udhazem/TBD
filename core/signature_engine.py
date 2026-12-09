@@ -23,6 +23,43 @@ DEFAULT_RULES = BASE_DIR / "assets" / "rules.yar"
 MAX_SCAN_BYTES = 32 * 1024 * 1024
 
 
+def installed_bundle() -> dict:
+    """The definition bundle `tbd update apply` installed, if there is one.
+
+    The set shipped in the repository is a seed. The bundle is the thing that
+    gets updated, so it has to be read here: until this existed, `tbd update
+    apply` could install a bundle with a thousand hashes and the scanner would
+    carry on matching the seed file it shipped with, which is a clean result
+    nobody should trust.
+    """
+    try:
+        from core import definitions
+
+        current = definitions.defs_dir() / "current"
+        if not current.exists():
+            return {}
+
+        def lines(name):
+            path = current / name
+            if not path.exists():
+                return []
+            text = path.read_text(encoding="utf-8", errors="replace")
+            return [line.strip() for line in text.splitlines()
+                    if line.strip() and not line.strip().startswith("#")]
+
+        rules_path = current / "rules.yar"
+        return {
+            "hashes": lines("hashes.txt"),
+            "md5": lines("md5.txt"),
+            "sha1": lines("sha1.txt"),
+            "patterns": lines("patterns.txt"),
+            "rules": (rules_path.read_text(encoding="utf-8", errors="replace")
+                      if rules_path.exists() else ""),
+        }
+    except Exception:
+        return {}
+
+
 def load_signatures(path=None) -> dict:
     """Load the local hash and pattern set.
 
@@ -55,6 +92,15 @@ def load_signatures(path=None) -> dict:
                 sources += list(extra.get("sources", []))
             except Exception:
                 pass
+        bundle = installed_bundle() if path is None else {}
+        if bundle:
+            hashes += [str(item).lower() for item in bundle.get("hashes", [])]
+            md5 += [str(item).lower() for item in bundle.get("md5", [])]
+            sha1 += [str(item).lower() for item in bundle.get("sha1", [])]
+            patterns += list(bundle.get("patterns", []))
+            if bundle.get("rules"):
+                rules = bundle["rules"]
+            sources.append("installed bundle")
         return {
             "hashes": sorted(set(hashes)),
             "md5": sorted(set(md5)),

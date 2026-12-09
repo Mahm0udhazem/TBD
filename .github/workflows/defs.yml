@@ -1,0 +1,47 @@
+name: Definitions
+
+# The daily bundle a stock install downloads. Signed with the release key, which
+# only exists as a repository secret; without it this fails loudly rather than
+# publishing something no install would accept.
+on:
+  schedule:
+    - cron: '40 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: definitions
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install what the builder needs
+        run: python -m pip install cryptography
+      - name: Build and sign today's bundle
+        env:
+          TBD_ABUSE_KEY: ${{ secrets.TBD_ABUSE_KEY }}
+          TBD_DEFS_PRIVATE_KEY: ${{ secrets.TBD_DEFS_PRIVATE_KEY }}
+        run: python scripts/build_daily_defs.py --out dist/defs.tbd
+      - name: Verify it the way an install will
+        run: python TBD.py update check dist/defs.tbd
+      - name: Publish the rolling bundle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: defs
+          name: TBD definitions (rolling)
+          prerelease: true
+          body: |
+            The current signed definition bundle, rebuilt daily.
+
+            `tbd update apply` downloads this by default. Nothing here is
+            installed without a valid signature from the release key pinned in
+            `core/definitions.py`.
+          files: dist/defs.tbd

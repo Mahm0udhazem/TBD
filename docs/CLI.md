@@ -279,8 +279,8 @@ want the shields, and accept that bans will then fail.
 
 ```
 python TBD.py update status [--json]
-python TBD.py update check BUNDLE | --url URL
-python TBD.py update apply BUNDLE | --url URL [--force]
+python TBD.py update check [BUNDLE | --url URL]
+python TBD.py update apply [BUNDLE | --url URL] [--force]
 python TBD.py update rollback
 ```
 
@@ -288,7 +288,10 @@ Definition bundles are signed with Ed25519 and the signature is checked before
 anything is unpacked. `check` verifies a bundle and prints what it holds without
 installing it; `apply` stages it, refuses a build that drops more than half of
 any list, swaps `current` atomically and keeps `previous`; `rollback` swaps back.
+An installed bundle is what `tbd scan` and the live guard match against.
 
-This build ships with no signing key pinned, so every install is refused with a
-message saying exactly that. That is deliberate: an unsigned definition set that
-looks authoritative is worse than the small built-in one.
+With no path and no `--url`, `check` and `apply` fetch the rolling bundle the
+daily workflow publishes, so receiving definitions needs no configuration. The
+release public key is pinned in `core/definitions.py`; a bundle that does not
+match it is refused with the reason, and an unsigned set that looks authoritative
+is never installed.
