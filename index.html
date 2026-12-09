@@ -537,7 +537,6 @@ select.inp{appearance:none;cursor:pointer}
       <p class="sec-lede" data-t="dl.lede">The buttons download the published file itself. Nothing is re-hosted here, so what you get is exactly what the release carries.</p>
     </header>
     <div class="dl-top" id="dlTop"></div>
-    <div class="dl-cli" id="dlCli"></div>
     <div class="dl-versions">
       <h3 class="dl-sub" data-t="dl.all">All versions</h3>
       <div id="dlList"></div>
@@ -699,10 +698,12 @@ const I18N = {
     "dl.yours": "Your system",
     "dl.cliTitle": "Install from the command line",
     "dl.cli.win": "Windows · PowerShell",
+    "dl.cli.term": "Terminal · Linux",
+    "dl.keep": "Chrome will ask you to confirm this download. Press Keep.",
     "dl.cli.posix": "Linux and macOS",
     "dl.copy": "Copy",
     "dl.copied": "Copied",
-    "dl.cliNote": "There is no packaged command line installer yet. These are the steps the README documents at commit cbef17c: the same code as the download above, one dependency, no Qt.",
+    "dl.cliNote": "Installs the latest release into ~/.local, then <code>tbd doctor</code> says what this host can back.",
 
     "how.eyebrow": "How it works",
     "how.title": "Watch, score, then act. In that order.",
@@ -822,10 +823,12 @@ const I18N = {
     "dl.yours": "جهازك",
     "dl.cliTitle": "التثبيت من التيرمنال",
     "dl.cli.win": "ويندوز · PowerShell",
+    "dl.cli.term": "التيرمنال · لينكس",
+    "dl.keep": "كروم هيسألك تأكد التحميل. دوس Keep.",
     "dl.cli.posix": "لينكس وماك",
     "dl.copy": "كوبي",
     "dl.copied": "اتنسخ",
-    "dl.cliNote": "مفيش مثبّت سطر أوامر جاهز لسه. دي نفس الخطوات اللي في الـREADME عند الكوميت cbef17c: نفس الكود اللي في التحميل فوق، اعتماد واحد، ومن غير Qt.",
+    "dl.cliNote": "بينزّل آخر نسخة في ~/.local، وبعدين <code>tbd doctor</code> بيقولك الجهاز ده يقدر يدعم إيه.",
 
     "how.eyebrow": "بيشتغل إزاي",
     "how.title": "يراقب، يحسب، وبعدين يتصرف. بالترتيب ده.",
@@ -1651,9 +1654,11 @@ const DEMO = (() => {
           <h3>${ICONS[p.os] || ""}<span class="dl-plat-name">${p.name}</span></h3>
           <span>${p.os === OS ? I18N[lang]["dl.yours"] : I18N[lang]["dl.latest"] + " · " + latest.tag}</span>
         </div>
-        ${p.assets.map((a, i) => `<div class="dl-asset"><span>${a.name}</span>${dlButton(latest.tag, a, p.os === OS && i === 0)}</div>`).join("")}
+        ${p.assets.map((a, i) => `<div class="dl-asset"><a class="dl-name" href="${assetUrl(latest.tag, a)}" download="${a.name}" rel="noopener">${a.name}</a>${dlButton(latest.tag, a, p.os === OS && i === 0)}</div>`).join("")}
+        ${p.os === "windows" ? `<p class="dl-note">${I18N[lang]["dl.keep"]}</p>` : ""}
+        ${p.os === "linux" ? cliBlock() : ""}
       </div>`).join("");
-    renderCli();
+    heroDownload(latest, plats);
 
     $("#dlList").innerHTML = RELEASES.map((r) => `
       <div class="ver" data-tag="${r.tag}">
@@ -1673,39 +1678,41 @@ const DEMO = (() => {
   }
 
 
-  /* ---------- command line ---------- */
-  const CLI = {
-    windows: "git clone https://github.com/Mahm0udhazem/TBD.git; cd TBD; py -3 -m venv .venv; .venv\\Scripts\\pip install psutil; .venv\\Scripts\\python TBD.py doctor",
-    posix: "git clone https://github.com/Mahm0udhazem/TBD.git && cd TBD && python3 -m venv .venv && .venv/bin/pip install psutil && .venv/bin/python TBD.py doctor"
-  };
-  function renderCli() {
+  /* ---------- command line (Linux only: the one installer that exists) ---------- */
+  const INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/Mahm0udhazem/TBD/main/scripts/install.sh | sh";
+  function cliBlock() {
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const rows = OS === "windows"
-      ? [{ key: "windows", label: I18N[lang]["dl.cli.win"], cmd: CLI.windows, icon: ICONS.windows },
-         { key: "posix", label: I18N[lang]["dl.cli.posix"], cmd: CLI.posix, icon: ICONS.linux }]
-      : [{ key: "posix", label: I18N[lang]["dl.cli.posix"], cmd: CLI.posix, icon: ICONS.linux },
-         { key: "windows", label: I18N[lang]["dl.cli.win"], cmd: CLI.windows, icon: ICONS.windows }];
-    $("#dlCli").innerHTML = `
-      <h3 class="dl-sub" data-cli-title>${I18N[lang]["dl.cliTitle"]}</h3>
-      ${rows.map((r) => `
-        <div class="cli-row">
-          <div class="cli-head">${r.icon}<b>${r.label}</b>
-            <button class="cli-copy" type="button" data-cmd="${esc(r.cmd)}">${I18N[lang]["dl.copy"]}</button></div>
-          <pre><code>${esc(r.cmd)}</code></pre>
-        </div>`).join("")}
-      <p class="footnote">${I18N[lang]["dl.cliNote"]}</p>`;
+    return `
+      <div class="cli-row">
+        <div class="cli-head">${ICONS.linux}<b>${I18N[lang]["dl.cli.term"]}</b>
+          <button class="cli-copy" type="button" data-cmd="${esc(INSTALL_CMD)}">${I18N[lang]["dl.copy"]}</button></div>
+        <pre><code>${esc(INSTALL_CMD)}</code></pre>
+        <pre><code>tbd doctor</code></pre>
+      </div>
+      <p class="dl-note">${I18N[lang]["dl.cliNote"]}</p>`;
   }
   document.addEventListener("click", (e) => {
     const btn = e.target.closest(".cli-copy");
     if (!btn) return;
-    const cmd = btn.dataset.cmd;
     const done = () => {
       btn.textContent = I18N[lang]["dl.copied"];
       setTimeout(() => { btn.textContent = I18N[lang]["dl.copy"]; }, 2000);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cmd).then(done, done);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(btn.dataset.cmd).then(done, done);
     else done();
   });
+
+  /* ---------- hero button downloads, it does not scroll ---------- */
+  function heroDownload(latest, plats) {
+    const cta = document.querySelector('[data-t="hero.cta2"]');
+    if (!cta) return;
+    const mine = plats.find((p) => p.os === OS);
+    if (!mine || !mine.assets.length) { cta.setAttribute("href", "#download"); cta.removeAttribute("download"); return; }
+    const a = mine.assets[0];
+    cta.setAttribute("href", assetUrl(latest.tag, a.name));
+    cta.setAttribute("download", a.name);
+    cta.setAttribute("rel", "noopener");
+  }
 
   /* ---------- download state ---------- */
   document.addEventListener("click", (e) => {
@@ -1935,4 +1942,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-  </html>
+      </html>
