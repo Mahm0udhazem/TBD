@@ -1,0 +1,173 @@
+"""Measure TBD's file verdicts on a malware corpus and a benign corpus.
+
+Static only: every file is read, hashed and scanned; nothing is executed,
+unpacked into a running context, or opened by anything except this script and
+TBD's own read-only scan.
+
+    python scripts/measure_corpus.py --malware /data/mal --benign /data/benign \
+        --out measurement.json
+
+Both directories are walked, every PE file (a file starting with MZ) is kept,
+duplicates are dropped by SHA-256, and the files are hard-linked into chunks so
+each `tbd scan` call stays bounded. Verdicts come from the same CLI a person
+runs, with default settings, so the numbers describe the shipped engine and not
+a special measurement path.
+
+The output names every file that was flagged, which is the point: a headline
+number without the list of what was missed cannot be checked by anyone.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def is_pe(path: Path) -> bool:
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
+def collect(root: Path) -> list[dict]:
+    """Every PE under root, de-duplicated by SHA-256, with its source group."""
+    seen: dict[str, dict] = {}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or not is_pe(path):
+            continue
+        digest = sha256(path)
+        if digest in seen:
+            continue
+        rel = path.relative_to(root)
+        seen[digest] = {
+            "path": str(path),
+            "rel": str(rel),
+            # The first path component is the source: one vendor, one package,
+            # one family. That is what the per-source table is built from.
+            "source": rel.parts[0] if len(rel.parts) > 1 else "(root)",
+            "sha256": digest,
+            "size": path.stat().st_size,
+        }
+    return list(seen.values())
+
+
+def chunk(files: list[dict], workdir: Path, size: int) -> list[Path]:
+    parts = []
+    for index in range(0, len(files), size):
+        part = workdir / f"part{len(parts):03d}"
+        part.mkdir(parents=True)
+        for item in files[index:index + size]:
+            target = part / Path(item["rel"]).name
+            try:
+                os.link(item["path"], target)
+            except OSError:
+                shutil.copy2(item["path"], target)
+        parts.append(part)
+    return parts
+
+
+def scan(parts: list[Path]) -> tuple[dict[str, dict], float, int]:
+    flagged: dict[str, dict] = {}
+    started = time.time()
+    scanned = 0
+    for part in parts:
+        result = subprocess.run(
+            [sys.executable, "TBD.py", "scan", str(part), "--json", "--limit", "100000"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        payload = json.loads(result.stdout or "{}")
+        scanned += int(payload.get("scanned") or 0)
+        for row in payload.get("flagged") or []:
+            flagged[row["path"]] = row
+    return flagged, time.time() - started, scanned
+
+
+def measure(label: str, root: Path, chunk_size: int) -> dict:
+    files = collect(root)
+    workdir = Path(tempfile.mkdtemp(prefix=f"tbd-measure-{label}-"))
+    try:
+        parts = chunk(files, workdir, chunk_size)
+        flagged, wall, scanned = scan(parts)
+        for item in files:
+            link = str(Path(item["path"]).resolve())
+            row = flagged.get(link)
+            item["verdict"] = row["verdict"] if row else "CLEAN"
+            item["score"] = row.get("score", 0) if row else 0
+            item["findings"] = row.get("findings", []) if row else []
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    total_bytes = sum(item["size"] for item in files)
+    by_source: dict[str, Counter] = defaultdict(Counter)
+    for item in files:
+        by_source[item["source"]]["files"] += 1
+        by_source[item["source"]][item["verdict"]] += 1
+    return {
+        "label": label,
+        "root": str(root),
+        "files": files,
+        "scanned": scanned,
+        "wall_seconds": round(wall, 1),
+        "bytes": total_bytes,
+        "mb_per_second": round(total_bytes / 1e6 / wall, 1) if wall else 0.0,
+        "per_source": {name: dict(counts) for name, counts in sorted(by_source.items())},
+    }
+
+
+def summarise(result: dict) -> str:
+    files = result["files"]
+    total = len(files)
+    malicious = sum(1 for item in files if item["verdict"] == "MALICIOUS")
+    suspicious = sum(1 for item in files if item["verdict"] == "SUSPICIOUS")
+    share = lambda n: f"{100.0 * n / total:.2f}%" if total else "n/a"
+    return (f"{result['label']}: {total} PE files, {result['bytes'] / 1e6:.0f} MB, "
+            f"{result['mb_per_second']} MB/s -> MALICIOUS {malicious} ({share(malicious)}), "
+            f"SUSPICIOUS {suspicious} ({share(suspicious)})")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--malware", required=True, help="directory of malware samples")
+    parser.add_argument("--benign", required=True, help="directory of benign files")
+    parser.add_argument("--out", default="measurement.json")
+    parser.add_argument("--chunk-size", type=int, default=240)
+    args = parser.parse_args()
+
+    report = {
+        "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                 capture_output=True, text=True).stdout.strip(),
+        "malware": measure("malware", Path(args.malware), args.chunk_size),
+        "benign": measure("benign", Path(args.benign), args.chunk_size),
+    }
+    Path(args.out).write_text(json.dumps(report, indent=1), encoding="utf-8")
+    for label in ("malware", "benign"):
+        print(summarise(report[label]))
+        for source, counts in report[label]["per_source"].items():
+            print(f"  {source:<24} {counts}")
+    print(f"written to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
