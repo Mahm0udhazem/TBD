@@ -30,15 +30,21 @@ DEFAULT_SETTINGS = {
     # to end a production process on a server; killing is now something the
     # user asks for with --autokill or the switch in Settings.
     "auto_kill": False,
-    "per_process_firewall": True,
+    # Off by default, unlike the detection itself. When the network sentinel sees
+    # a script host on a non-standard port it can write a firewall rule for that
+    # executable; on a legitimate updater that silently cuts an app off the
+    # network, which is the one thing a heuristic should not do unasked. The
+    # alert still fires; the block is one switch away.
+    "per_process_firewall": False,
     # On by default. A scan that ignores assets/signatures.json cannot catch
     # the one file it already knows by hash, and the bundled set is local,
     # offline and cheap, so there is no cost to a user who never adds to it.
     "use_signatures": True,
-    # Off by default. The static model adds a score to the evidence list and
-    # nothing else: it cannot change a verdict, and it needs optional
-    # dependencies (numpy, LIEF) that a base install does not carry.
-    "use_ml_model": False,
+    # On by default. The score is context and nothing else: it cannot change a
+    # verdict and cannot quarantine, so there is nothing for a new user to be
+    # surprised by. It needs optional dependencies (numpy, LIEF); when they are
+    # missing the line simply does not appear.
+    "use_ml_model": True,
     "sensitivity": "Normal",
     "lightweight": False,
     "poll_seconds": 1.0,
@@ -67,7 +73,10 @@ DEFAULT_SETTINGS = {
         "token": "",
     },
     "feeds": {
-        "enabled": False,
+        # On by default, and inert until a source is configured: with no URLs and
+        # no abuse.ch key there is nothing to fetch, so a fresh install makes no
+        # network request. Configure a source and it keeps itself current.
+        "enabled": True,
         "urls": [],
         "last_sync": "",
         "count": 0,

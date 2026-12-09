@@ -147,6 +147,20 @@ Rectangle {
                 }
                 Label {
                     Layout.fillWidth: true
+                    text: bridge.strings.ob_protection_title
+                    color: Theme.text
+                    font.pixelSize: Theme.fontBody
+                    font.bold: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: bridge.strings.ob_protection
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
                     text: bridge.strings.ob_note
                     color: Theme.faint
                     font.pixelSize: Theme.fontSmall

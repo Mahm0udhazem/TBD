@@ -20,6 +20,7 @@ ATTENTION_SCORE = 0.91
 
 _state = {
     "enabled": False,
+    "deps_missing": False,
     "model": None,
     "error": None,
     "loaded": False,
@@ -75,9 +76,12 @@ def score_bytes(data):
     model = _load()
     if model is None:
         return None
+    if _state["deps_missing"]:
+        return None  # do not retry a failing import on every file in a scan
     try:
         from core.ml.pefeatures import PEFeatures
     except ImportError as exc:
+        _state["deps_missing"] = True
         _state["error"] = "the model needs %s (%s)" % (INSTALL_HINT, exc)
         return None
     try:
@@ -106,4 +110,5 @@ def evidence_for(data):
 def reset():
     """Forget the cached model. Used by the tests."""
     with _lock:
-        _state.update({"model": None, "error": None, "loaded": False, "enabled": False})
+        _state.update({"model": None, "error": None, "loaded": False,
+                       "enabled": False, "deps_missing": False})

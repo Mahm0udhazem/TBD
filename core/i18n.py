@@ -312,6 +312,8 @@ STRINGS = {
         "ob_profile_desktop": "Desktop",
         "ob_profile_server": "Server (no interface needed, lighter polling)",
         "ob_note": "TBD asks for elevated rights when it starts, because network isolation and firewall rules need them. If you decline, it keeps running with reduced functions.",
+        "ob_protection_title": "On by default",
+        "ob_protection": "The real-time guard over your folders, canary files in Desktop, Documents, Downloads and Pictures, the rule engine with its signature set, brute-force protection, and the static model score as context. Nothing is killed, quarantined or cut off the network on a guess.",
     },
 
     "ar": {
@@ -617,6 +619,8 @@ STRINGS = {
         "ob_profile_desktop": "جهاز شخصي",
         "ob_profile_server": "سيرفر (بدون واجهة، فحص أخف)",
         "ob_note": "TBD يطلب صلاحيات مسؤول عند التشغيل لأن عزل الشبكة وقواعد الجدار تحتاجها. لو رفضت، سيكمل البرنامج بوظائف أقل.",
+        "ob_protection_title": "مفعّل افتراضياً",
+        "ob_protection": "الحماية اللحظية على مجلداتك، وملفات الطُعم في سطح المكتب والمستندات والتنزيلات والصور، ومحرك القواعد مع مجموعة التوقيعات، والحماية من محاولات التخمين المتكررة، ودرجة الموديل كقرينة فقط. لا شيء يُقتل أو يُعزل أو يُقطع عن الشبكة بمجرد تخمين.",
     },
 }
 

@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A fresh install is protected without anyone opening Settings. The rule engine,
+  its bundled signature set, the real-time guard over Desktop, Documents,
+  Downloads and Pictures, brute-force protection, feed sync and the static model
+  score are all on out of the box. The model score is context: it cannot change a
+  verdict and cannot quarantine.
+- Two switches stay off on purpose. `auto_kill` still never ends a process, and
+  `per_process_firewall` now defaults to off: it could write a firewall rule for
+  an executable the network sentinel flagged on a heuristic, and on a legitimate
+  updater that silently cuts an app off the network. The alert still fires; the
+  block is one switch away. The VPN kill switch and the public-IP check stay off
+  too, because with no profile armed the first cuts all traffic and the second
+  contacts a server.
+- The onboarding screen now states what is on by default, in both languages.
+
 ### Fixed
 - `tbd scan` no longer reports full coverage of files it refused to open. The
   refusals were always correct, but the walk dropped symlinks and special files

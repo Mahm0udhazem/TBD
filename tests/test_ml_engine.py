@@ -19,8 +19,10 @@ def clean_engine():
     engine.reset()
 
 
-def test_off_by_default():
-    assert DEFAULT_SETTINGS["use_ml_model"] is False
+def test_on_by_default():
+    # On since v2.3.1: a new install gets the score without configuring
+    # anything, and the score still cannot change a verdict.
+    assert DEFAULT_SETTINGS["use_ml_model"] is True
 
 
 def test_ml_evidence_carries_no_weight():
