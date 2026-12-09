@@ -132,5 +132,7 @@ are the three scripts, which are development tools by design.
 
 ## 5. Numbers
 
-* Suite: 356 passed, 0 failed, 0 skipped, about 72 seconds locally.
+* Suite: 374 passed, 0 failed, 0 skipped, about 72 seconds, on both Python
+  3.10 and 3.12 in CI. The exact count moves as work lands; the point is
+  that nothing skips.
 * Build: all three platforms, on the head this document was committed with.
