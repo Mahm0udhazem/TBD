@@ -314,6 +314,31 @@ def _refusal_line(refused) -> str:
     return f"{len(refused)} file(s) not scanned: " + ", ".join(parts)
 
 
+VERDICT_RANK = {"CLEAN": 0, "SUSPICIOUS": 1, "MALICIOUS": 2}
+
+
+def combined_verdict(score: int, heuristic_verdict: str, sensitivity: str) -> str:
+    """One verdict from the highest score either layer produced.
+
+    The heuristics and the signature engine score on the same 0-100 scale, so
+    the larger number decides and the same thresholds apply. Without this a
+    known-bad hash came back CLEAN with a score of 90 beside it, and the exit
+    code stayed 0, so a pipeline could not see a hash match at all.
+    """
+    from core.heuristic_scanner import THRESHOLDS
+
+    malicious_at, suspicious_at = THRESHOLDS.get(sensitivity, THRESHOLDS["Normal"])
+    if score >= malicious_at:
+        by_score = "MALICIOUS"
+    elif score >= suspicious_at:
+        by_score = "SUSPICIOUS"
+    else:
+        by_score = "CLEAN"
+    if VERDICT_RANK[by_score] >= VERDICT_RANK.get(heuristic_verdict, 0):
+        return by_score
+    return heuristic_verdict
+
+
 def cmd_scan(args) -> int:
     from core.heuristic_scanner import HeuristicScanner
     from core.signature_engine import check_file, load_signatures
@@ -321,6 +346,12 @@ def cmd_scan(args) -> int:
     settings = SettingsManager().settings
     sensitivity = settings.get("sensitivity", "Normal")
     signatures = load_signatures() if settings.get("use_signatures") else None
+    try:
+        from core import yara_engine
+        yara_rules = settings.get("use_signatures", True) and yara_engine.available()
+    except Exception:
+        yara_engine = None
+        yara_rules = False
     excludes = list(getattr(args, "exclude", None) or [])
 
     def candidates():
@@ -364,13 +395,44 @@ def cmd_scan(args) -> int:
             refused.append({"path": display, "reason": reason})
             continue
         scanned += 1
-        signature = check_file(path, signatures) if signatures else {"findings": [], "score": 0}
-        findings = list(report.get("findings", [])) + list(signature["findings"])
-        score = max(report.get("risk_score", 0), signature["score"])
-        if findings or report.get("verdict") != "CLEAN":
+        signature = check_file(path, signatures) if signatures else {
+            "findings": [], "score": 0, "kinds": {"hash": 0, "pattern": 0}}
+        # Both layers feed one evidence list, so the weights and the per-family
+        # caps apply to the whole picture instead of to whichever layer scored
+        # higher. A hash is a fact and decides alone; a pattern is one more
+        # string hit, weighed like the rest of them.
+        signals = {name: list(details) for name, details in (report.get("signals") or {}).items()}
+        for finding in signature.get("findings", []):
+            if finding.startswith("Known malicious"):
+                signals.setdefault("hash", []).append(finding)
+            elif finding.startswith("Signature pattern matched"):
+                signals.setdefault("signature_pattern", []).append(finding)
+        score, categories, findings = HeuristicScanner.score_signals(signals)
+        verdict = HeuristicScanner.verdict_for(score, categories, signals, sensitivity)
+        # YARA rules are a curated statement about a family, not a weak
+        # heuristic, so a match sets a floor. A rule the set marks as
+        # suspicious, generic or hacktool can only lift the verdict to
+        # SUSPICIOUS. Every message carries the rule name and its author,
+        # which the DRL requires.
+        if yara_rules:
+            yara_hits = yara_engine.match_file(str(path))
+            for hit in yara_hits:
+                line = f"YARA rule {hit['rule']}"
+                if hit["author"]:
+                    line += f" by {hit['author']}"
+                if hit["description"]:
+                    line += f": {hit['description']}"
+                findings = findings + [line]
+                if hit["level"] == "MALICIOUS":
+                    score = max(score, 90)
+                    verdict = "MALICIOUS"
+                elif VERDICT_RANK.get(verdict, 0) < 1:
+                    score = max(score, 40)
+                    verdict = "SUSPICIOUS"
+        if verdict != "CLEAN":
             entry = {
                 "path": str(path),
-                "verdict": report.get("verdict", "CLEAN"),
+                "verdict": verdict,
                 "score": score,
                 "entropy": report.get("overall_entropy", 0),
                 "sha256": report.get("sha256", "") or signature.get("sha256", ""),
