@@ -63,5 +63,8 @@ def test_onboarding_says_what_is_on():
         text = strings["ob_protection"].lower()
         assert text.strip()
         # The sentence has to name the two halves: what is on, and what is not.
-        assert "model" in text or "موديل" in text
+        # The model is off by default now, so it has to say that rather than
+        # list it among the protection a new install gets.
+        assert "model" in text or "النموذج" in text or "موديل" in text
+        assert "off until" in text or "متوقفة حتى" in text
     assert missing_keys() == []

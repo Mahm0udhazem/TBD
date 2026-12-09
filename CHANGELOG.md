@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs, and its measured numbers underneath. It is off on a new install,
   because it has never run against a real machine's files.
 
+### Changed
+- The first-run screen no longer lists the static model score among what a new
+  install gets, because it is off by default. It says so, and calls it a second
+  opinion rather than a detector.
+
 ### Fixed
 - The static model score needs numpy, not numpy and LIEF: LIEF is used when it
   is present and skipped when it is not, and both paths gave the same score on a

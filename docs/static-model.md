@@ -80,6 +80,27 @@ it has not effectively seen. A score of 0.2 is not a clean bill of health and a
 score of 0.9 is not proof: it is one more piece of context next to the rules,
 which is exactly how it is displayed.
 
+## There is no training script in this repository
+
+The model file, `core/ml/model.json.gz`, is 220 trees over the 2381-dimension
+EMBER v2 layout. It was trained outside this repository and only the result was
+committed: `git log --all -- '*train*'` finds nothing, and no commit ever added
+a trainer. That has two consequences worth stating plainly.
+
+- The shipped model cannot be retrained from source, and its training cannot be
+  re-run to check that the numbers above still hold.
+- Nobody can extend it to a larger corpus, or replace it, without writing the
+  pipeline first.
+
+Rebuilding it needs four things: a labelled corpus of PE files with hashes and
+family labels (EMBER 2018 needs registration, and its held-out shards are the
+only way to reproduce the split used here); the same feature layout, which
+`core/ml/pefeatures.py` already implements; a gradient-boosted tree trainer that
+can export to the JSON tree format `core/ml/scorer.py` reads (a parallel list
+per tree of split feature, threshold, left, right and leaf value); and a
+held-out set disjoint by hash and by family from training, because a number
+measured on training data is not a measurement.
+
 ## Version note
 
 The figures above were measured with LIEF 0.11.5, the same parser the training
