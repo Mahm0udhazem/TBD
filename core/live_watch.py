@@ -61,7 +61,7 @@ RISKY_EXTENSIONS = {
 
 class LiveWatch:
     def __init__(self, alert_callback, auto_kill=True, enabled_locations=None,
-                 sensitivity="Normal", use_signatures=False):
+                 sensitivity="Normal", use_signatures=True):
         self.alert_callback = alert_callback
         self.auto_kill = auto_kill
         self.sensitivity = sensitivity
@@ -265,15 +265,51 @@ class LiveWatch:
             scan = HeuristicScanner.scan_bytes(
                 data, target.name, self.sensitivity, str(target.resolve())
             )
-            malicious = scan.get("verdict") == "MALICIOUS" or bool(signature["findings"])
+            # Same evidence and the same rule as `tbd scan`, so a file cannot
+            # be quarantined here for something a scan would call clean.
+            signals = {name: list(details)
+                       for name, details in (scan.get("signals") or {}).items()}
+            for finding in signature.get("findings", []):
+                if finding.startswith("Known malicious"):
+                    signals.setdefault("hash", []).append(finding)
+                elif finding.startswith("Signature pattern matched"):
+                    signals.setdefault("signature_pattern", []).append(finding)
+            score, categories, evidence = HeuristicScanner.score_signals(signals)
+            malicious = HeuristicScanner.verdict_for(
+                score, categories, signals, self.sensitivity) == "MALICIOUS"
+
+            # The guard gets the same rule set as `tbd scan`. The ruleset is
+            # compiled once per process, so this costs a match, not a compile.
+            try:
+                from core import yara_engine
+                yara_hits = yara_engine.match_bytes(data, target.name, str(target))
+            except Exception:
+                yara_hits = []
+            strong_yara = False
+            for hit in yara_hits:
+                line = f"YARA rule {hit['rule']}"
+                if hit["author"]:
+                    line += f" by {hit['author']}"
+                if hit["description"]:
+                    line += f": {hit['description']}"
+                evidence = list(evidence) + [line]
+                if hit["level"] == "MALICIOUS":
+                    malicious = True
+                    score = max(score, 90)
+                    # A guard that deletes files needs more than a rule that
+                    # might be generic. Family rules and named detections
+                    # qualify; broad SUSP_/gen_ style rules only alert.
+                    if not hit["rule"].lower().startswith(("susp_", "gen_", "generic", "hktl_", "apt_")):
+                        strong_yara = True
 
             if not malicious:
                 return
 
-            reasons = list(signature["findings"]) + list(scan.get("findings", []))
+            reasons = evidence
 
             action = "detected"
-            if self.auto_kill:
+            may_act = bool(signals.get("hash")) or strong_yara
+            if self.auto_kill and may_act:
                 success, message = QuarantineManager.quarantine_file(
                     str(target), f"LiveGuard.{scan.get('verdict', 'MALICIOUS')}", "LiveGuard"
                 )
@@ -281,7 +317,7 @@ class LiveWatch:
 
             detail = (
                 f"LIVE FILE GUARD: {target.name} ({action}) | "
-                f"Risk {scan.get('risk_score', 0)}/100 | " + "; ".join(reasons)
+                f"Risk {score}/100 | " + "; ".join(reasons)
             )
             if self.alert_callback:
                 self.alert_callback("LIVE_GUARD", detail)
