@@ -59,7 +59,7 @@ Item {
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
                     }
-                    Button {
+                    Btn {
                         visible: bridge.firewallState.backend !== "none"
                         text: bridge.firewallState.enabled ? bridge.strings.fw_disable
                                                             : bridge.strings.fw_enable
@@ -160,7 +160,7 @@ Item {
                             Pill {
                                 text: ruleRow.modelData.action === "block"
                                       ? bridge.strings.fw_block : bridge.strings.fw_allow
-                                tone: ruleRow.modelData.action === "block" ? "bad" : "ok"
+                                tone: ruleRow.modelData.action === "block" ? "strong" : "ok"
                                 small: true
                             }
                             Label {
@@ -195,23 +195,14 @@ Item {
                                 font.family: "monospace"
                                 visible: page.width > 700
                             }
-                            Button {
+                            Btn {
                                 text: bridge.strings.btn_delete
                                 onClicked: {
                                     pendingRuleId = ruleRow.modelData.id
                                     deleteRuleDialog.open()
                                 }
-                                background: Rectangle {
-                                    radius: 6
-                                    color: Theme.redSoft
-                                    border.color: Theme.red
-                                }
-                                contentItem: Label {
-                                    text: parent.text
-                                    color: Theme.red
-                                    font.pixelSize: Theme.fontSmall
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
+                                variant: "quiet"
+                                small: true
                             }
                         }
                     }
@@ -278,7 +269,7 @@ Item {
                                 placeholderText: bridge.strings.fw_program_hint
                                 enabled: bridge.firewallState.program_rules === true
                             }
-                            Button {
+                            Btn {
                                 text: bridge.strings.btn_browse
                                 enabled: bridge.firewallState.program_rules === true
                                 onClicked: programDialog.open()
@@ -357,7 +348,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Button {
+                    Btn {
                         text: bridge.strings.btn_apply
                         enabled: bridge.firewallState.can_edit === true
                         onClicked: bridge.firewallAdd(JSON.stringify({
@@ -439,7 +430,7 @@ Item {
                             color: Theme.faint
                             font.pixelSize: Theme.fontSmall
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.btn_unban
                             onClicked: bridge.unban(modelData.ip)
                             background: Rectangle {
@@ -543,7 +534,7 @@ Item {
                                 visible: page.width > 620
                                          && tunnelRow.modelData.peers_available === true
                             }
-                            Button {
+                            Btn {
                                 visible: (tunnelRow.modelData.endpoints || []).length > 1
                                 text: bridge.strings.vpn_switch
                                 onClicked: bridge.vpnSwitch(tunnelRow.modelData.name)
@@ -561,7 +552,7 @@ Item {
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
-                            Button {
+                            Btn {
                                 text: tunnelRow.modelData.active ? bridge.strings.vpn_down
                                                                  : bridge.strings.vpn_up
                                 onClicked: tunnelRow.modelData.active
@@ -653,7 +644,7 @@ Item {
                         font.pixelSize: Theme.fontSmall
                         wrapMode: Text.WordWrap
                     }
-                    Button {
+                    Btn {
                         visible: (bridge.vpn.ip_check || {}).enabled === true
                         text: bridge.strings.vpn_check
                         onClicked: bridge.vpnPublicIp()
@@ -685,7 +676,7 @@ Item {
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
                     }
-                    Button {
+                    Btn {
                         text: bridge.strings.vpn_import
                         onClicked: vpnDialog.open()
                         background: Rectangle {

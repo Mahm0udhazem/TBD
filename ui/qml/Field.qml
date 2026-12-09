@@ -13,11 +13,11 @@ TextField {
     font.pixelSize: Theme.fontBody
     leftPadding: 10
     rightPadding: 10
-    implicitHeight: 34
+    implicitHeight: 36
     background: Rectangle {
-        radius: Theme.radiusSmall
+        radius: Theme.radius
         color: Theme.surfaceAlt
         border.width: 1
-        border.color: field.activeFocus ? Theme.accent : Theme.border
+        border.color: field.activeFocus ? Theme.accent : Theme.borderStrong
     }
 }

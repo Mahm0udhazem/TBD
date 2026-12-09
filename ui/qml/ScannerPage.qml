@@ -28,10 +28,13 @@ Item {
             x: Theme.pad
             y: Theme.pad
 
-            Card {
-                Layout.fillWidth: true
+            PageHeader {
                 title: bridge.strings.scan_title
                 subtitle: bridge.strings.scan_subtitle
+            }
+
+            Card {
+                Layout.fillWidth: true
                 accent: Theme.accent
 
                 RowLayout {
@@ -44,7 +47,7 @@ Item {
                         text: bridge.scanPath
                         onAccepted: bridge.scan(text)
                     }
-                    Button {
+                    Btn {
                         text: bridge.strings.btn_browse
                         onClicked: fileDialog.open()
                         background: Rectangle {
@@ -59,7 +62,7 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                         }
                     }
-                    Button {
+                    Btn {
                         text: bridge.strings.btn_scan
                         enabled: !bridge.scanning
                         onClicked: bridge.scan(targetField.text)
@@ -76,7 +79,7 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                         }
                     }
-                    Button {
+                    Btn {
                         text: bridge.strings.scan_quick
                         enabled: !bridge.scanning
                         onClicked: bridge.quickScan()
@@ -97,16 +100,19 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
+                    visible: bridge.scanMeta.length > 0 || bridge.scanFindings.length > 0 || bridge.canQuarantine
                     Rectangle {
                         radius: Theme.radiusSmall
-                        color: bridge.scanColor
+                        color: Qt.rgba(bridge.scanColor.r, bridge.scanColor.g, bridge.scanColor.b, 0.16)
+                        border.width: 1
+                        border.color: Qt.rgba(bridge.scanColor.r, bridge.scanColor.g, bridge.scanColor.b, 0.5)
                         implicitWidth: verdictLabel.implicitWidth + 26
                         implicitHeight: 34
                         Label {
                             id: verdictLabel
                             anchors.centerIn: parent
                             text: bridge.scanVerdict
-                            color: "#ffffff"
+                            color: bridge.scanColor
                             font.pixelSize: Theme.fontBody
                             font.bold: true
                         }
@@ -118,7 +124,7 @@ Item {
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
                     }
-                    Button {
+                    Btn {
                         visible: bridge.canQuarantine
                         text: bridge.strings.scan_quarantine
                         onClicked: bridge.quarantineCurrent()
@@ -146,6 +152,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
+                    Layout.minimumHeight: 150
                     title: bridge.strings.scan_verdict
                     accent: Theme.green
 
@@ -170,11 +177,13 @@ Item {
                             }
                         }
                     }
-                    Label {
+                    Empty {
                         visible: bridge.scanMeta.length === 0
-                        text: bridge.strings.scan_ready
-                        color: Theme.faint
-                        font.pixelSize: Theme.fontBody
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        glyph: "\u25ce"
+                        title: bridge.strings.scan_ready
+                        detail: bridge.strings.scan_placeholder
                     }
                 }
 
@@ -182,14 +191,16 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 2
                     Layout.alignment: Qt.AlignTop
+                    Layout.minimumHeight: 150
                     title: bridge.strings.scan_findings
                     accent: Theme.amber
 
-                    Label {
+                    Empty {
                         visible: bridge.scanFindings.length === 0
-                        text: bridge.strings.scan_no_findings
-                        color: Theme.muted
-                        font.pixelSize: Theme.fontBody
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        glyph: "\u2713"
+                        title: bridge.strings.scan_no_findings
                     }
                     Repeater {
                         model: bridge.scanFindings

@@ -20,80 +20,71 @@ Item {
         bridge.saveSettings(JSON.stringify(page.cfg))
     }
 
-    component Row: RowLayout {
+    // One settings row: label column, control on the far end, hairline under.
+    component Row: Rectangle {
         property string title: ""
         property string description: ""
+        property bool divider: true
+        default property alias content: inner.data
+
         Layout.fillWidth: true
-        spacing: 12
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 1
-            Label {
-                text: parent.parent.title
-                color: Theme.text
-                font.pixelSize: Theme.fontBody
-                wrapMode: Text.WordWrap
+        color: "transparent"
+        implicitHeight: inner.implicitHeight + (divider ? 20 : 4)
+
+        RowLayout {
+            id: inner
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            spacing: 12
+            ColumnLayout {
                 Layout.fillWidth: true
-            }
-            Label {
-                visible: parent.parent.description !== ""
-                text: parent.parent.description
-                color: Theme.muted
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
+                spacing: 2
+                Label {
+                    text: parent.parent.parent.title
+                    color: Theme.text
+                    font.pixelSize: Theme.fontBody
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: parent.parent.parent.description !== ""
+                    text: parent.parent.parent.description
+                    color: Theme.muted
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
             }
         }
+        Rectangle {
+            visible: parent.divider
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: Theme.border
+        }
     }
-
-    ColumnLayout {
+ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.pad
         spacing: Theme.gap
 
-        RowLayout {
-            Layout.fillWidth: true
-            Label {
-                text: bridge.strings.set_title
-                color: Theme.text
-                font.pixelSize: Theme.fontTitle
-                font.bold: true
-                Layout.fillWidth: true
-            }
-            Button {
+        PageHeader {
+            title: bridge.strings.set_title
+            Btn {
                 text: bridge.strings.btn_reset
+                variant: "quiet"
                 onClicked: bridge.resetSettings()
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceAlt
-                    border.color: Theme.border
-                }
-                contentItem: Label {
-                    text: parent.text
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontSmall
-                    horizontalAlignment: Text.AlignHCenter
-                }
             }
-            Button {
+            Btn {
                 text: bridge.strings.btn_save
+                variant: "primary"
                 onClicked: page.save()
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: Theme.accentSoft
-                    border.color: Theme.accent
-                }
-                contentItem: Label {
-                    text: parent.text
-                    color: Theme.accent
-                    font.pixelSize: Theme.fontSmall
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                }
             }
         }
-
-        ScrollView {
+ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
@@ -379,7 +370,7 @@ Item {
                                 page.cfg.telegram = block
                             }
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.set_telegram_test
                             onClicked: bridge.telegramTest()
                             background: Rectangle {
@@ -422,7 +413,7 @@ Item {
                             font.pixelSize: Theme.fontSmall
                             elide: Text.ElideMiddle
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.set_panel_token_new
                             onClicked: bridge.panelRotateToken()
                             background: Rectangle {
@@ -469,7 +460,7 @@ Item {
                             color: Theme.faint
                             font.pixelSize: Theme.fontSmall
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.set_feeds_sync
                             onClicked: bridge.feedsSync()
                             background: Rectangle {

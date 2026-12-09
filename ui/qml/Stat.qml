@@ -20,25 +20,25 @@ Rectangle {
     })
 
     color: Theme.surface
-    radius: Theme.radius
+    radius: Theme.radiusCard
     border.color: Theme.border
     border.width: 1
-    implicitHeight: 84
+    implicitHeight: 92
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: Theme.padTight
         spacing: 2
         Label {
             text: stat.value
             color: stat.tones[stat.tone] || Theme.text
-            font.pixelSize: 24
+            font.pixelSize: Theme.fontHero
             font.bold: true
         }
         Label {
             text: stat.label
             color: Theme.muted
-            font.pixelSize: Theme.fontSmall
+            font.pixelSize: Theme.fontMeta
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
@@ -46,7 +46,7 @@ Rectangle {
             visible: stat.hint !== ""
             text: stat.hint
             color: Theme.faint
-            font.pixelSize: Theme.fontSmall - 1
+            font.pixelSize: Theme.fontSmall
             elide: Text.ElideRight
             Layout.fillWidth: true
         }

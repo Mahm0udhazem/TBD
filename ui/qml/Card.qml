@@ -12,7 +12,7 @@ Rectangle {
     default property alias content: body.data
 
     color: Theme.surface
-    radius: Theme.radius
+    radius: Theme.radiusCard
     border.color: Theme.border
     border.width: 1
     implicitHeight: layout.implicitHeight + Theme.pad * 2
@@ -21,7 +21,7 @@ Rectangle {
         id: layout
         anchors.fill: parent
         anchors.margins: Theme.pad
-        spacing: 12
+        spacing: Theme.gap
 
         ColumnLayout {
             visible: card.title !== ""
@@ -33,7 +33,7 @@ Rectangle {
                 Rectangle {
                     visible: card.accent !== ""
                     width: 3
-                    height: 14
+                    height: 16
                     radius: 2
                     color: card.accent
                 }

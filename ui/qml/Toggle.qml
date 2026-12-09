@@ -19,9 +19,9 @@ Switch {
         implicitWidth: 40
         implicitHeight: 22
         radius: 11
-        color: control.checked ? Theme.accent : Theme.surfaceAlt
+        color: control.checked ? Theme.switchOn : Theme.surfaceAlt
         border.width: 1
-        border.color: control.checked ? Theme.accent : Theme.border
+        border.color: control.checked ? Theme.switchOn : Theme.border
 
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3

@@ -11,62 +11,26 @@ Item {
         anchors.margins: Theme.pad
         spacing: Theme.gap
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-            ColumnLayout {
-                spacing: 0
-                Layout.fillWidth: true
-                Label {
-                    text: bridge.strings.act_title
-                    color: Theme.text
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                }
-                Label {
-                    text: bridge.strings.act_subtitle
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontSmall
-                }
-            }
+        PageHeader {
+            title: bridge.strings.act_title
+            subtitle: bridge.strings.act_subtitle
             Field {
                 id: filterField
                 Layout.preferredWidth: Math.min(240, page.width * 0.32)
                 placeholderText: bridge.strings.act_filter
             }
-            Button {
+            Btn {
                 text: bridge.strings.btn_export
+                variant: "secondary"
                 onClicked: bridge.exportLogs()
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceAlt
-                    border.color: Theme.border
-                }
-                contentItem: Label {
-                    text: parent.text
-                    color: Theme.text
-                    font.pixelSize: Theme.fontSmall
-                    horizontalAlignment: Text.AlignHCenter
-                }
             }
-            Button {
+            Btn {
                 text: bridge.strings.btn_clear
+                variant: "quiet"
                 onClicked: bridge.clearLogs()
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceAlt
-                    border.color: Theme.border
-                }
-                contentItem: Label {
-                    text: parent.text
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontSmall
-                    horizontalAlignment: Text.AlignHCenter
-                }
             }
         }
-
-        Rectangle {
+Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: Theme.radius
@@ -126,17 +90,18 @@ Item {
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                             topPadding: 3
+                            horizontalAlignment: Theme.rtl ? Text.AlignRight : Text.AlignLeft
                         }
                     }
                 }
             }
 
-            Label {
+            Empty {
                 visible: bridge.logs.length === 0
                 anchors.centerIn: parent
-                text: bridge.strings.act_empty
-                color: Theme.muted
-                font.pixelSize: Theme.fontBody
+                width: Math.min(parent.width - 48, 420)
+                glyph: "\u2261"
+                title: bridge.strings.act_empty
             }
         }
     }

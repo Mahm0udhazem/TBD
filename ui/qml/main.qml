@@ -89,7 +89,7 @@ ApplicationWindow {
 
     // ---- header ----------------------------------------------------------
     header: Rectangle {
-        height: 62
+        height: 60
         color: Theme.surface
         Rectangle {
             anchors.bottom: parent.bottom
@@ -222,8 +222,15 @@ ApplicationWindow {
                 height: 38
                 radius: Theme.radiusSmall
                 color: active ? Theme.accentSoft : (hover.hovered ? Theme.surfaceAlt : "transparent")
-                border.width: active ? 1 : 0
-                border.color: Theme.accent
+                Rectangle {
+                    visible: navItem.active
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3
+                    height: parent.height - 16
+                    radius: 2
+                    color: Theme.accent
+                }
 
                 RowLayout {
                     anchors.fill: parent

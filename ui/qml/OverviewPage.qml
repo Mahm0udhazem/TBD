@@ -90,42 +90,7 @@ Item {
                         }
                     }
 
-                    ColumnLayout {
-                        spacing: 8
-                        visible: page.width > 760
-                        Button {
-                            text: bridge.strings.btn_isolate
-                            onClicked: isolateDialog.open()
-                            background: Rectangle {
-                                radius: Theme.radiusSmall
-                                color: Theme.redSoft
-                                border.color: Theme.red
-                            }
-                            contentItem: Label {
-                                text: parent.text
-                                color: Theme.red
-                                font.pixelSize: Theme.fontBody
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                        }
-                        Button {
-                            text: bridge.strings.btn_restore_network
-                            onClicked: bridge.restoreNetwork()
-                            background: Rectangle {
-                                radius: Theme.radiusSmall
-                                color: Theme.surfaceAlt
-                                border.color: Theme.border
-                            }
-                            contentItem: Label {
-                                text: parent.text
-                                color: Theme.text
-                                font.pixelSize: Theme.fontBody
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                        }
-                    }
-                }
+}
             }
 
             // ---- counters ------------------------------------------------
@@ -283,7 +248,7 @@ Item {
                         title: bridge.strings.quick_title
                         subtitle: bridge.strings.quick_hint
 
-                        Button {
+                        Btn {
                             Layout.fillWidth: true
                             text: bridge.strings.btn_refresh_canaries
                             onClicked: bridge.refreshCanaries()
@@ -299,7 +264,7 @@ Item {
                                 horizontalAlignment: Text.AlignHCenter
                             }
                         }
-                        Button {
+                        Btn {
                             Layout.fillWidth: true
                             text: bridge.strings.btn_isolate
                             onClicked: isolateDialog.open()
@@ -361,7 +326,7 @@ Item {
                         }
                     }
                 }
-                Button {
+                Btn {
                     visible: bridge.logs.length > 0
                     text: bridge.strings.view_all
                     onClicked: bridge.requestPage("activity")

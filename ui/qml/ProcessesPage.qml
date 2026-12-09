@@ -37,7 +37,7 @@ Item {
                 Layout.preferredWidth: Math.min(260, page.width * 0.35)
                 placeholderText: bridge.strings.proc_filter
             }
-            Button {
+            Btn {
                 text: bridge.strings.btn_refresh
                 onClicked: bridge.refreshProcesses()
                 background: Rectangle {
@@ -199,8 +199,10 @@ Item {
                                 spacing: 4
                                 width: 150
                                 visible: page.width > 900
-                                Button {
+                                Btn {
                                     text: bridge.strings.btn_block
+                                    variant: "quiet"
+                                    small: true
                                     enabled: !row.modelData.blocked
                                     onClicked: {
                                         page.selectedPid = row.modelData.pid
@@ -208,36 +210,16 @@ Item {
                                         page.selectedAction = "block"
                                         confirmDialog.open()
                                     }
-                                    background: Rectangle {
-                                        radius: 6
-                                        color: Theme.surfaceAlt
-                                        border.color: Theme.border
-                                    }
-                                    contentItem: Label {
-                                        text: row.modelData.blocked ? "✓" : parent.text
-                                        color: row.modelData.blocked ? Theme.green : Theme.muted
-                                        font.pixelSize: Theme.fontSmall - 1
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
                                 }
-                                Button {
+                                Btn {
                                     text: bridge.strings.btn_terminate
+                                    variant: "quiet"
+                                    small: true
                                     onClicked: {
                                         page.selectedPid = row.modelData.pid
                                         page.selectedName = row.modelData.name
                                         page.selectedAction = "terminate"
                                         confirmDialog.open()
-                                    }
-                                    background: Rectangle {
-                                        radius: 6
-                                        color: Theme.redSoft
-                                        border.color: Theme.red
-                                    }
-                                    contentItem: Label {
-                                        text: parent.text
-                                        color: Theme.red
-                                        font.pixelSize: Theme.fontSmall - 1
-                                        horizontalAlignment: Text.AlignHCenter
                                     }
                                 }
                             }
@@ -251,15 +233,12 @@ Item {
                     }
                 }
 
-                Label {
+                Empty {
                     visible: bridge.processes.length === 0
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignHCenter
-                    text: bridge.strings.proc_empty
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontBody
-                    horizontalAlignment: Text.AlignHCenter
-                    topPadding: 20
+                    Layout.topMargin: 32
+                    glyph: "\u25a4"
+                    title: bridge.strings.proc_empty
                 }
             }
         }

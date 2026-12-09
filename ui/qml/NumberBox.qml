@@ -49,6 +49,6 @@ SpinBox {
         radius: Theme.radiusSmall
         color: Theme.surfaceAlt
         border.width: 1
-        border.color: control.activeFocus ? Theme.accent : Theme.border
+        border.color: control.activeFocus ? Theme.accent : Theme.borderStrong
     }
 }

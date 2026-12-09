@@ -12,18 +12,36 @@ CheckBox {
         y: (control.height - height) / 2
         implicitWidth: 18
         implicitHeight: 18
-        radius: 5
-        color: control.checked ? Theme.accent : Theme.surfaceAlt
+        radius: 6
+        color: control.checked ? Theme.accentFill : Theme.surfaceAlt
         border.width: 1
-        border.color: control.checked ? Theme.accent : Theme.border
+        border.color: control.checked ? Theme.accentFill : Theme.border
 
-        Label {
+        // A drawn tick, not a glyph: at 18px the text checkmark rasterised
+        // into something that read like an exclamation mark.
+        Item {
             anchors.centerIn: parent
+            width: 12
+            height: 12
             visible: control.checked
-            text: "✓"
-            color: "#ffffff"
-            font.pixelSize: 11
-            font.bold: true
+            Rectangle {
+                width: 5.7
+                height: 2
+                radius: 1
+                x: -0.8
+                y: 7
+                rotation: 45
+                color: Theme.onBrand
+            }
+            Rectangle {
+                width: 11.3
+                height: 2
+                radius: 1
+                x: 2.4
+                y: 5
+                rotation: -45
+                color: Theme.onBrand
+            }
         }
     }
 

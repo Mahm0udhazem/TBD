@@ -13,6 +13,7 @@ Rectangle {
 
     readonly property var tones: ({
         neutral: [Theme.surfaceAlt, Theme.muted],
+        strong: [Theme.surfaceHi, Theme.text],
         ok: [Theme.greenSoft, Theme.green],
         warn: [Theme.amberSoft, Theme.amber],
         bad: [Theme.redSoft, Theme.red],
@@ -21,7 +22,7 @@ Rectangle {
 
     radius: height / 2
     color: (tones[tone] || tones.neutral)[0]
-    implicitHeight: small ? 20 : 26
+    implicitHeight: small ? 20 : 24
     implicitWidth: label.implicitWidth + (small ? 16 : 22)
     border.color: Qt.rgba((tones[tone] || tones.neutral)[1].r,
                           (tones[tone] || tones.neutral)[1].g,

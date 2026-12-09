@@ -14,41 +14,16 @@ Item {
         anchors.margins: Theme.pad
         spacing: Theme.gap
 
-        RowLayout {
-            Layout.fillWidth: true
-            ColumnLayout {
-                spacing: 0
-                Layout.fillWidth: true
-                Label {
-                    text: bridge.strings.q_title
-                    color: Theme.text
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                }
-                Label {
-                    text: bridge.strings.q_subtitle
-                    color: Theme.muted
-                    font.pixelSize: Theme.fontSmall
-                }
-            }
-            Button {
+        PageHeader {
+            title: bridge.strings.q_title
+            subtitle: bridge.strings.q_subtitle
+            Btn {
                 text: bridge.strings.btn_refresh
+                variant: "secondary"
                 onClicked: bridge.refreshQuarantine()
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceAlt
-                    border.color: Theme.border
-                }
-                contentItem: Label {
-                    text: parent.text
-                    color: Theme.text
-                    font.pixelSize: Theme.fontSmall
-                    horizontalAlignment: Text.AlignHCenter
-                }
             }
         }
-
-        Rectangle {
+Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: Theme.radius
@@ -122,7 +97,7 @@ Item {
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.btn_restore
                             onClicked: {
                                 page.pendingId = item.modelData.id
@@ -130,19 +105,10 @@ Item {
                                 page.pendingAction = "restore"
                                 confirmDialog.open()
                             }
-                            background: Rectangle {
-                                radius: 6
-                                color: Theme.greenSoft
-                                border.color: Theme.green
-                            }
-                            contentItem: Label {
-                                text: parent.text
-                                color: Theme.green
-                                font.pixelSize: Theme.fontSmall
-                                horizontalAlignment: Text.AlignHCenter
-                            }
+                            variant: "secondary"
+                            small: true
                         }
-                        Button {
+                        Btn {
                             text: bridge.strings.btn_delete
                             onClicked: {
                                 page.pendingId = item.modelData.id
@@ -150,28 +116,19 @@ Item {
                                 page.pendingAction = "delete"
                                 confirmDialog.open()
                             }
-                            background: Rectangle {
-                                radius: 6
-                                color: Theme.redSoft
-                                border.color: Theme.red
-                            }
-                            contentItem: Label {
-                                text: parent.text
-                                color: Theme.red
-                                font.pixelSize: Theme.fontSmall
-                                horizontalAlignment: Text.AlignHCenter
-                            }
+                            variant: "danger"
+                            small: true
                         }
                     }
                 }
             }
 
-            Label {
+            Empty {
                 visible: bridge.quarantineItems.length === 0
                 anchors.centerIn: parent
-                text: bridge.strings.q_empty
-                color: Theme.muted
-                font.pixelSize: Theme.fontBody
+                width: Math.min(parent.width - 48, 420)
+                glyph: "\u25c8"
+                title: bridge.strings.q_empty
             }
         }
     }

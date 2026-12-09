@@ -15,13 +15,26 @@ Rectangle {
 
         Item { Layout.fillHeight: true; Layout.preferredHeight: 12 }
 
-        Label {
+        ColumnLayout {
             Layout.fillWidth: true
-            text: "TBD"
-            color: Theme.accent
-            font.pixelSize: 34
-            font.bold: true
-            horizontalAlignment: Text.AlignHCenter
+            spacing: 10
+            Image {
+                visible: bridge.logoPath !== ""
+                source: bridge.logoPath
+                sourceSize.width: 76
+                sourceSize.height: 76
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 76
+                Layout.preferredHeight: 76
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "TBD"
+                color: Theme.text
+                font.pixelSize: Theme.fontHero
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
         Label {
             Layout.fillWidth: true
@@ -142,23 +155,13 @@ Rectangle {
             }
         }
 
-        Button {
+        Btn {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 240
             text: bridge.strings.ob_finish
+            variant: "primary"
+            Layout.preferredHeight: 40
             onClicked: bridge.completeOnboarding(JSON.stringify(page.cfg))
-            background: Rectangle {
-                radius: Theme.radiusSmall
-                color: Theme.accentSoft
-                border.color: Theme.accent
-            }
-            contentItem: Label {
-                text: parent.text
-                color: Theme.accent
-                font.pixelSize: Theme.fontBody
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-            }
         }
 
         Item { Layout.fillHeight: true; Layout.preferredHeight: 12 }
