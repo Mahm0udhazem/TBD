@@ -123,6 +123,9 @@ CAPABILITY_GATES = {
     "/api/firewall/enabled": "rules",
     "/api/program/block": "programs",
     "/api/program/unblock": "programs",
+    "/api/vpn/up": "vpn",
+    "/api/vpn/down": "vpn",
+    "/api/vpn/killswitch": "vpn_killswitch",
 }
 
 # Writes: path -> (method on HostActions, how to read the arguments out of the
@@ -146,6 +149,7 @@ MUTATIONS = {
     "/api/network/restore": ("restore_network", lambda body: ()),
     "/api/vpn/up": ("vpn_up", lambda body: (body.get("name", ""),)),
     "/api/vpn/down": ("vpn_down", lambda body: (body.get("name", ""),)),
+    "/api/vpn/killswitch": ("vpn_killswitch", lambda body: (bool(body.get("on")),)),
     "/api/devices/revoke": ("revoke_device", lambda body: (body.get("id", ""),)),
     "/api/settings": ("update_settings", lambda body: (body.get("settings") or {},)),
     "/api/telegram/test": ("telegram_test", lambda body: ()),

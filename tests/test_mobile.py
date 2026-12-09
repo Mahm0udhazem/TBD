@@ -660,7 +660,8 @@ class StubActions:
 
     def capabilities(self):
         return {"block": True, "lift_ban": True, "rules": True, "programs": True,
-                "allow_rules": False, "firewall": "iptables", "detail": ""}
+                "allow_rules": False, "firewall": "iptables", "detail": "",
+                "vpn": True, "vpn_killswitch": True}
 
     def network(self): return {"backend": "iptables", "rules": [], "programs": []}
     def quarantine(self): return {"items": [], "count": 0}

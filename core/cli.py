@@ -9,7 +9,8 @@
     tbd quarantine list|restore|delete
     tbd canary plant|clean
     tbd feed sync|status
-    tbd vpn list|up|down
+    tbd vpn list|up|down|import|remove
+    tbd vpn killswitch on|off|status
     tbd doctor                      check this host before trusting it
     tbd bench                       measure idle cost and scan speed
     tbd update status|check|apply|rollback   signed definition bundles
@@ -38,7 +39,6 @@ from core.settings_manager import SettingsManager
 from core.status import build_state
 from core.telegram import TelegramAlerter
 from core.version import __version__
-from core.wireguard import WireGuard
 
 SYSTEMD_UNIT = """[Unit]
 Description=TBD offline endpoint defense
@@ -666,29 +666,154 @@ def cmd_feed(args) -> int:
     return 0
 
 
+def _vpn_client(args):
+    """A VPN client, or one that only prints what it would run."""
+    from core.killswitch import KillSwitch
+    from core.vpn import VPNClient
+
+    settings = SettingsManager().settings
+    if getattr(args, "dry_run", False):
+        from core.firewall import Runner
+
+        return VPNClient(settings, killswitch=KillSwitch(runner=Runner(dry_run=True)))
+    return VPNClient(settings)
+
+
+def _vpn_lines(snapshot: dict) -> list:
+    lines = []
+    for kind in ("wireguard", "openvpn"):
+        info = (snapshot.get("backends") or {}).get(kind) or {}
+        if info and not info.get("supported"):
+            lines.append(f"{kind}: unavailable. {info.get('reason', '')}".rstrip())
+    if not snapshot.get("tunnels"):
+        lines.append("No tunnel profile has been imported yet. "
+                     "`tbd vpn import FILE` takes a WireGuard .conf or an OpenVPN .ovpn.")
+    for tunnel in snapshot.get("tunnels", []):
+        state = "up" if tunnel.get("active") else "down"
+        peers = ""
+        if tunnel.get("peers_available"):
+            peers = f", {len(tunnel.get('peers') or [])} peer(s)"
+        note = tunnel.get("error") or ""
+        line = f"{tunnel.get('kind', '?'):<9} {tunnel.get('name', '?'):<16} {state}{peers}"
+        if note:
+            line += "  " + note
+        lines.append(line)
+    killswitch = snapshot.get("killswitch") or {}
+    if killswitch.get("available"):
+        state = "armed" if killswitch.get("armed") else "off"
+        if killswitch.get("armed") and killswitch.get("interface"):
+            state += " on " + killswitch["interface"]
+        if killswitch.get("armed") and not killswitch.get("verified"):
+            state += " (not verified)"
+        lines.append("kill switch: " + state)
+    else:
+        lines.append("kill switch: not available on this host")
+    for item in snapshot.get("dns", []):
+        lines.append(f"dns        : {item['server']} via {item['tunnel']}")
+    return lines
+
+
 def cmd_vpn(args) -> int:
-    wireguard = WireGuard()
-    if args.action == "up":
-        ok, message = wireguard.up(args.name)
+    """Connect, disconnect, import, and arm the kill switch."""
+    action = getattr(args, "action", None) or "list"
+    name = (getattr(args, "name", "") or "").strip()
+    client = _vpn_client(args)
+
+    if action == "up":
+        if not name:
+            print("Give the tunnel name: tbd vpn up wg0", file=sys.stderr)
+            return 2
+        ok, message = client.up(name)
         print(message)
         return 0 if ok else 1
-    if args.action == "down":
-        ok, message = wireguard.down(args.name)
+
+    if action == "down":
+        if not name:
+            print("Give the tunnel name: tbd vpn down wg0", file=sys.stderr)
+            return 2
+        ok, message = client.down(name)
         print(message)
         return 0 if ok else 1
-    snapshot = wireguard.snapshot()
-    if args.json:
+
+    if action == "import":
+        if not name:
+            print("Give the profile to import: tbd vpn import ~/Downloads/office.ovpn",
+                  file=sys.stderr)
+            return 2
+        ok, message, imported = client.import_config(
+            name, kind=getattr(args, "kind", "auto"),
+            overwrite=bool(getattr(args, "force", False)))
+        print(message)
+        if ok and imported:
+            print(f"Connect it with `tbd vpn up {imported}`.")
+        return 0 if ok else 1
+
+    if action == "remove":
+        if not name:
+            print("Give the tunnel name: tbd vpn remove wg0 --yes", file=sys.stderr)
+            return 2
+        if not getattr(args, "yes", False):
+            print("This deletes the imported profile. Add --yes to confirm.", file=sys.stderr)
+            return 2
+        ok, message = client.remove(name)
+        print(message)
+        return 0 if ok else 1
+
+    if action == "credentials":
+        import getpass
+
+        if not name:
+            print("Give the tunnel name: tbd vpn credentials office --user alice",
+                  file=sys.stderr)
+            return 2
+        username = (getattr(args, "user", "") or "").strip()
+        if not username:
+            print("Give the username with --user.", file=sys.stderr)
+            return 2
+        password = getpass.getpass("OpenVPN password: ")
+        if not password:
+            print("No password given.", file=sys.stderr)
+            return 1
+        ok, message = client.credentials(name, username, password)
+        print(message)
+        return 0 if ok else 1
+
+    if action == "killswitch":
+        mode = name.lower() or "status"
+        if mode == "on":
+            ok, message = client.killswitch_set(
+                True, tunnel=(getattr(args, "tunnel", "") or "").strip())
+            print(message)
+            return 0 if ok else 1
+        if mode == "off":
+            ok, message = client.killswitch_set(False)
+            print(message)
+            return 0 if ok else 1
+        if mode not in ("status", ""):
+            print("Use `tbd vpn killswitch on`, `off` or `status`.", file=sys.stderr)
+            return 2
+        state = client.killswitch.status()
+        if getattr(args, "json", False):
+            print(json.dumps(state, indent=2))
+            return 0
+        if not state["available"]:
+            print("No firewall backend on this host can hold a kill switch.")
+            return 1
+        print("kill switch: " + ("armed" if state["armed"] else "off")
+              + (" on " + state["interface"] if state["interface"] else ""))
+        print("backend    : " + state["backend"])
+        print("confirmed  : " + ("yes" if state["verified"] else "no"))
+        print(state["detail"])
+        return 0
+
+    snapshot = client.snapshot()
+    if getattr(args, "json", False):
         print(json.dumps(snapshot, indent=2))
         return 0
-    if not snapshot["supported"]:
-        print("Unavailable: " + snapshot["reason"])
+    for line in _vpn_lines(snapshot):
+        print(line)
+    if not snapshot["supported"] and not snapshot["tunnels"]:
         return 1
-    if not snapshot["tunnels"]:
-        print(f"No configuration in {snapshot['config_dir']}.")
-        return 0
-    for tunnel in snapshot["tunnels"]:
-        state = "up" if tunnel["active"] else "down"
-        print(f"{tunnel['name']}: {state}, {len(tunnel['peers'])} peer(s)")
     return 0
 
 
@@ -747,9 +872,13 @@ def _mobile_app(settings: dict, host=None, guard=None, events=None,
         )
     manager = settings_manager or SettingsManager()
 
+    from core.vpn import VPNClient
+
+    vpn = VPNClient(settings)
+
     def state():
         shown = events() if callable(events) else events
-        return build_state(live_host, firewall, live_guard, events=shown)
+        return build_state(live_host, firewall, live_guard, events=shown, vpn=vpn)
 
     actions = HostActions(
         firewall=firewall,
@@ -758,6 +887,7 @@ def _mobile_app(settings: dict, host=None, guard=None, events=None,
         host=live_host,
         feeds=Feeds(),
         wireguard=WireGuard(),
+        vpn=vpn,
         log_provider=events if callable(events) else None,
         on_event=on_event,
         apply_runtime=apply_runtime,
@@ -1107,9 +1237,24 @@ def build_parser() -> argparse.ArgumentParser:
     feed.add_argument("--json", action="store_true")
     feed.set_defaults(func=cmd_feed)
 
-    vpn = sub.add_parser("vpn", help="WireGuard tunnels that already exist")
-    vpn.add_argument("action", nargs="?", default="list", choices=["list", "up", "down"])
-    vpn.add_argument("name", nargs="?", default="")
+    vpn = sub.add_parser("vpn", help="tunnels you imported, and the kill switch")
+    vpn.add_argument("action", nargs="?", default="list",
+                     choices=["list", "status", "up", "down", "import", "remove",
+                              "killswitch", "credentials"])
+    vpn.add_argument("name", nargs="?", default="",
+                     help="tunnel name; a file path for import; on, off or status "
+                          "for killswitch")
+    vpn.add_argument("--kind", default="auto", choices=["auto", "wireguard", "openvpn"],
+                     help="what the imported file is (default: read it)")
+    vpn.add_argument("--tunnel", default="",
+                     help="which running tunnel the kill switch allows")
+    vpn.add_argument("--user", default="", help="username for an OpenVPN profile")
+    vpn.add_argument("--force", action="store_true",
+                     help="replace a profile that was already imported")
+    vpn.add_argument("--yes", action="store_true",
+                     help="confirm deleting an imported profile")
+    vpn.add_argument("--dry-run", action="store_true",
+                     help="print the firewall commands without running them")
     vpn.add_argument("--json", action="store_true")
     vpn.set_defaults(func=cmd_vpn)
 

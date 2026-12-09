@@ -35,7 +35,7 @@ from core.status import build_state
 from core.system_controller import SystemController
 from core.telegram import TelegramAlerter
 from core.version import __version__
-from core.wireguard import WireGuard
+from core.vpn import VPNClient
 
 SHIELD_KEYS = ("behavioral", "ransomware", "network", "persistence", "live")
 MAX_LOGS = 500
@@ -99,7 +99,7 @@ class Bridge(QObject):
             enabled=bool(self.config["telegram"].get("enabled", False)),
         )
         self.feeds = Feeds()
-        self.wireguard = WireGuard()
+        self.vpn_client = VPNClient(self.config)
         self.panel = Panel(
             state_provider=self._panel_state,
             port=self.config["panel"].get("port", 8787),
@@ -111,7 +111,8 @@ class Bridge(QObject):
         self.host = EngineHost(self.config, on_alert=self._from_thread)
         self._firewall_state = {}
         self._bans = []
-        self._vpn = {"supported": False, "reason": "", "tunnels": []}
+        self._vpn = {"supported": False, "reason": "", "tunnels": [],
+                     "killswitch": {}, "dns": []}
         self._fw_error = ""
         self._fw_command = ""
         self._feed_status = self.feeds.status()
@@ -675,9 +676,10 @@ class Bridge(QObject):
         if self._page != "network":
             return
         try:
-            self._vpn = self.wireguard.snapshot()
+            self._vpn = self.vpn_client.snapshot()
         except Exception as exc:
-            self._vpn = {"supported": False, "reason": str(exc), "tunnels": []}
+            self._vpn = {"supported": False, "reason": str(exc), "tunnels": [],
+                         "killswitch": {}, "dns": []}
         self.vpnChanged.emit()
 
     @Slot(str)
@@ -728,13 +730,25 @@ class Bridge(QObject):
 
     @Slot(str)
     def vpnUp(self, name):
-        ok, message = self.wireguard.up(name)
+        ok, message = self.vpn_client.up(name)
         self.toast("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     @Slot(str)
     def vpnDown(self, name):
-        ok, message = self.wireguard.down(name)
+        ok, message = self.vpn_client.down(name)
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshVpn()
+
+    @Slot(bool)
+    def vpnKillSwitch(self, armed):
+        ok, message = self.vpn_client.killswitch_set(bool(armed))
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshVpn()
+
+    @Slot(str)
+    def vpnImport(self, path):
+        ok, message, _name = self.vpn_client.import_config(path)
         self.toast("OK" if ok else "ERROR", message)
         self.refreshVpn()
 

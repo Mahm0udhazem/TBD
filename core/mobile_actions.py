@@ -180,14 +180,17 @@ class HostActions:
     """The host, as far as a paired phone can reach it."""
 
     def __init__(self, firewall=None, guard=None, settings_manager=None, host=None,
-                 feeds=None, wireguard=None, log_provider=None, device_store=None,
-                 on_event=None, apply_runtime=None):
+                 feeds=None, wireguard=None, vpn=None, log_provider=None,
+                 device_store=None, on_event=None, apply_runtime=None):
         self.firewall = firewall
         self.guard = guard
         self.settings_manager = settings_manager
         self.host = host
         self.feeds = feeds
         self.wireguard = wireguard
+        # The VPN client the desktop window uses: WireGuard and OpenVPN plus
+        # the kill switch. `wireguard` stays for a caller that only has that.
+        self.vpn_client = vpn
         self.log_provider = log_provider
         self.device_store = device_store
         self.on_event = on_event
@@ -209,8 +212,13 @@ class HostActions:
             caps = self.firewall.capabilities() if self.firewall is not None else {}
         except Exception:
             caps = {}
+        killswitch = False
         try:
-            vpn = bool(self.wireguard.supported()) if self.wireguard is not None else False
+            if self.vpn_client is not None:
+                vpn = any(item.get("supported") for item in self.vpn_client.backends().values())
+                killswitch = bool(self.vpn_client.killswitch.available())
+            else:
+                vpn = bool(self.wireguard.supported()) if self.wireguard is not None else False
         except Exception:
             vpn = False
         # The firewall reports what each backend can do as address_rules /
@@ -234,6 +242,7 @@ class HostActions:
             "canary": bool(self.host is not None and
                            self.host.shields.get("ransomware") is not None),
             "vpn": vpn,
+            "vpn_killswitch": killswitch,
             "settings": self.settings_manager is not None,
             "processes": True,
             "isolate": available,
@@ -259,6 +268,12 @@ class HostActions:
         }
 
     def vpn(self) -> dict:
+        if self.vpn_client is not None:
+            try:
+                return self.vpn_client.snapshot()
+            except Exception as exc:
+                return {"supported": False, "reason": str(exc), "tunnels": [],
+                        "killswitch": {}, "dns": []}
         if self.wireguard is None:
             return {"supported": False, "reason": "WireGuard control is not available here.",
                     "tunnels": [], "config_dir": ""}
@@ -608,17 +623,34 @@ class HostActions:
 
     # -- vpn ----------------------------------------------------------------
     def vpn_up(self, name: str) -> tuple:
+        if self.vpn_client is not None:
+            ok, message = self.vpn_client.up(str(name or ""))
+            self._log("VPN", f"{name}: {'up' if ok else 'refused'} from a paired phone")
+            return ok, message, None
         if self.wireguard is None:
-            return False, "WireGuard control is not available here.", None
+            return False, "Tunnel control is not available here.", None
         ok, message = self.wireguard.up(str(name or ""))
         self._log("VPN", f"{name}: {'up' if ok else 'refused'} from a paired phone")
         return ok, message, None
 
     def vpn_down(self, name: str) -> tuple:
+        if self.vpn_client is not None:
+            ok, message = self.vpn_client.down(str(name or ""))
+            self._log("VPN", f"{name}: {'down' if ok else 'refused'} from a paired phone")
+            return ok, message, None
         if self.wireguard is None:
-            return False, "WireGuard control is not available here.", None
+            return False, "Tunnel control is not available here.", None
         ok, message = self.wireguard.down(str(name or ""))
         self._log("VPN", f"{name}: {'down' if ok else 'refused'} from a paired phone")
+        return ok, message, None
+
+    def vpn_killswitch(self, on) -> tuple:
+        """Arm or disarm the kill switch. Arming needs a tunnel that is up."""
+        if self.vpn_client is None:
+            return False, "Tunnel control is not available here.", None
+        ok, message = self.vpn_client.killswitch_set(bool(on))
+        self._log("VPN", f"kill switch {'on' if on else 'off'}: "
+                         f"{'done' if ok else 'refused'} from a paired phone")
         return ok, message, None
 
     # -- devices ------------------------------------------------------------

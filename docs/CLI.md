@@ -178,13 +178,33 @@ commands take `--json`, which returns `action`, `canary`, `ok`, `counts` and a
 ## vpn
 
 ```
-python TBD.py vpn list [--json]
-sudo python TBD.py vpn up wg0
-sudo python TBD.py vpn down wg0
+python TBD.py vpn list [--json]           imported profiles and what is up
+python TBD.py vpn up wg0
+python TBD.py vpn down wg0
+python TBD.py vpn import ~/Downloads/office.ovpn
+python TBD.py vpn import ~/Downloads/wg0.conf --force
+python TBD.py vpn remove wg0 --yes
+python TBD.py vpn credentials office --user alice
+python TBD.py vpn killswitch on [--tunnel wg0]
+python TBD.py vpn killswitch status [--json]
+python TBD.py vpn killswitch off
+python TBD.py vpn killswitch on --dry-run
 ```
 
-Only configurations already present in `/etc/wireguard/*.conf`. TBD does not
-create keys, peers or a server.
+Two kinds of profile: a WireGuard `.conf`, driven by `wg-quick` on Linux and
+macOS and by the WireGuard for Windows tunnel service on Windows, and an
+OpenVPN `.ovpn` or `.conf`, driven by the OpenVPN program TBD starts, watches
+and stops. `import` reads the file and works out which kind it is; `--kind`
+overrides that. Imported profiles live in a folder only the owner can read.
+
+`killswitch on` drops everything outbound except the tunnel, loopback, the
+server the tunnel connects to and DHCP, using the firewall backend on this
+host. It refuses to arm when no tunnel is running, and `off` removes the rules
+even when no state file survived. `--dry-run` prints the commands and runs
+none of them.
+
+TBD does not create keys, peers or a server. Full reference:
+[docs/VPN.md](VPN.md).
 
 ## panel
 

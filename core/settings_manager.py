@@ -78,9 +78,19 @@ DEFAULT_SETTINGS = {
         "tls_cert": "",
         "tls_key": "",
     },
+    # The VPN client. TBD connects to profiles the user imported and does not
+    # provide a service. The kill switch is off unless the user arms it, and
+    # arming it on connect is a choice they make, not a default.
+    "vpn": {
+        "wireguard_dir": "",
+        "openvpn_dir": "",
+        "openvpn_binary": "",
+        "killswitch_on_connect": False,
+    },
 }
 
-NESTED = ("canary_locations", "brute_force", "telegram", "panel", "feeds", "mobile")
+NESTED = ("canary_locations", "brute_force", "telegram", "panel", "feeds", "mobile",
+          "vpn")
 LEGACY_THEMES = {"Dark": "dark", "Light": "light", "System": "system"}
 
 

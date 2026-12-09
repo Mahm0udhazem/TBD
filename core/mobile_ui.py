@@ -710,30 +710,53 @@ APP_JS = """(function () {
         root.appendChild(programCard);
       }
 
-      var vpnCard = card('VPN tunnels');
-      vpnCard.appendChild(hint('Reading WireGuard.'));
+      var vpnCard = card('VPN');
+      vpnCard.appendChild(hint('Reading the tunnels.'));
       root.appendChild(vpnCard);
       api('/api/vpn').then(function (vpn) {
         clear(vpnCard);
-        vpnCard.appendChild(el('h2', null, 'VPN tunnels'));
-        var tunnels = (vpn.data && vpn.data.tunnels) || [];
-        if (!vpn.data || !vpn.data.supported) {
-          vpnCard.appendChild(hint((vpn.data && vpn.data.reason) || 'WireGuard is not available.'));
+        vpnCard.appendChild(el('h2', null, 'VPN'));
+        var data = vpn.data || {};
+        var tunnels = data.tunnels || [];
+        var vpnMsg = el('p', 'msg');
+        if (!data.supported && !tunnels.length) {
+          vpnCard.appendChild(hint(data.reason || 'Tunnel control is not available here.'));
           return;
         }
         if (!tunnels.length) {
-          vpnCard.appendChild(hint('No configuration in ' + (vpn.data.config_dir || '') + '.'));
-          return;
+          vpnCard.appendChild(hint('No profile imported yet. Import one on the host with '
+            + 'tbd vpn import FILE.'));
         }
         tunnels.forEach(function (tunnel) {
-          var flip = button(tunnel.active ? 'Down' : 'Up', function () {
+          var flip = button(tunnel.active ? 'Disconnect' : 'Connect', function () {
             act(tunnel.active ? '/api/vpn/down' : '/api/vpn/up', {name: tunnel.name},
                 vpnMsg, refresh);
           }, 'small');
-          vpnCard.appendChild(itemLine(tunnel.name,
-            tunnel.active ? 'up, ' + (tunnel.peers || []).length + ' peer(s)' : 'down', [flip]));
+          var note = (tunnel.kind || '') + ' \u00b7 '
+            + (tunnel.active ? 'connected' : 'stopped');
+          if (tunnel.interface && tunnel.interface !== tunnel.name) {
+            note += ' \u00b7 ' + tunnel.interface;
+          }
+          vpnCard.appendChild(itemLine(tunnel.name, note, [flip]));
         });
-        var vpnMsg = el('p', 'msg');
+        var killswitch = data.killswitch || {};
+        if (killswitch.available) {
+          var flipKs = button(killswitch.armed ? 'Turn off kill switch'
+                                               : 'Turn on kill switch', function () {
+            act('/api/vpn/killswitch', {on: !killswitch.armed}, vpnMsg, refresh);
+          }, 'small');
+          flipKs.disabled = !killswitch.can_edit && !killswitch.armed;
+          vpnCard.appendChild(itemLine('Kill switch',
+            (killswitch.armed ? 'armed' : 'off')
+              + (killswitch.interface ? ' \u00b7 ' + killswitch.interface : ''), [flipKs]));
+          vpnCard.appendChild(hint('While it is armed this host may only talk to the tunnel. '
+            + 'If the tunnel drops, everything else stays blocked until you turn it off.'));
+        }
+        var dns = data.dns || [];
+        if (dns.length) {
+          vpnCard.appendChild(hint('DNS through the tunnel: '
+            + dns.map(function (item) { return item.server; }).join(', ')));
+        }
         vpnCard.appendChild(vpnMsg);
       });
 

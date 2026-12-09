@@ -100,6 +100,24 @@ written for a server and never checked on a desktop.
     hits on unpaired routes are written to the host log, once per source per
     window rather than once per poll.
 
+- A VPN client, not a VPN service: `tbd vpn` imports a WireGuard `.conf` or an
+  OpenVPN `.ovpn`, connects and disconnects from the console, the desktop
+  Network page and the phone app, and reports what the driver actually said.
+  - OpenVPN is a supervised child process, not a shell wrapper: TBD starts it
+    with a log and a pid file, reads the log until the tunnel is up, fails on
+    the line that failed, gives up after 25 seconds and stops the process. A
+    stopped process is waited for, so a dead tunnel is never reported as up.
+  - Profiles are copied into a folder only the owner can read, with the files
+    they reference. A profile that needs a username and password stores them in
+    a `0600` file through `tbd vpn credentials`, never in `settings.json`.
+  - A kill switch built from the firewall TBD already controls: one `iptables`
+    chain on Linux, one pf anchor on macOS, and on Windows the outbound default
+    plus a `TBD Kill Switch` rule group. It allows the tunnel, loopback, the
+    server address and DHCP, drops the rest, refuses to arm with no tunnel up,
+    records the previous Windows outbound policy before changing it, verifies
+    what it applied, and rolls back a failed arming.
+  - The phone gets the same tunnels behind the paired-device cookie, with the
+    same cross-site refusal as every other phone route.
 - The desktop app holds a single-instance lock: a second copy exits with a
   message instead of starting a second set of shields on the same host and
   racing the first one on the settings file.

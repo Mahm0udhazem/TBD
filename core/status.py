@@ -25,7 +25,7 @@ def _uptime(seconds: int) -> str:
 
 
 def build_state(host=None, firewall=None, guard=None, events=None,
-                quarantine: int = None) -> dict:
+                quarantine: int = None, vpn=None) -> dict:
     shields = host.status() if host else {}
     running = sum(1 for value in shields.values() if value)
     threats = getattr(host, "threats", 0) if host else 0
@@ -60,6 +60,13 @@ def build_state(host=None, firewall=None, guard=None, events=None,
             }
         except Exception:
             state["firewall"] = {}
+    if vpn is not None:
+        try:
+            state["vpn"] = vpn.snapshot()
+        except Exception as exc:
+            state["vpn"] = {"supported": False, "tunnels": [], "killswitch": {},
+                            "reason": "tunnel state could not be read: "
+                                      + type(exc).__name__}
     if guard is not None:
         try:
             state["bans"] = guard.snapshot().get("bans", [])

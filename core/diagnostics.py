@@ -183,10 +183,22 @@ def run_checks(settings: dict, firewall=None) -> list:
     except Exception as exc:
         add("disk", "warn", f"could not read free space: {exc}")
 
-    if shutil.which("wg"):
-        add("wireguard", "pass", "wg found")
-    else:
-        add("wireguard", "warn", "wg not installed; tunnel control stays off")
+    try:
+        from core.openvpn import OpenVPN
+        from core.wireguard import WireGuard
+
+        if WireGuard().supported():
+            add("wireguard", "pass",
+                "WireGuard for Windows found" if sys.platform == "win32"
+                else "wg-quick and wg found")
+        else:
+            add("wireguard", "warn", "no WireGuard tools; WireGuard tunnels stay off")
+        if OpenVPN().supported():
+            add("openvpn", "pass", "openvpn found")
+        else:
+            add("openvpn", "info", "openvpn not installed; OpenVPN profiles cannot connect")
+    except Exception as exc:
+        add("wireguard", "warn", f"could not check the tunnel drivers: {exc}")
 
     telegram = settings.get("telegram") or {}
     if telegram.get("enabled") and telegram.get("token") and telegram.get("chat_id"):

@@ -13,6 +13,13 @@ Item {
         onAccepted: programField.text = selectedFile.toString().replace("file://", "")
     }
 
+    FileDialog {
+        id: vpnDialog
+        title: bridge.strings.vpn_import
+        nameFilters: ["VPN profiles (*.conf *.ovpn)", "All files (*)"]
+        onAccepted: bridge.vpnImport(selectedFile.toString().replace("file://", ""))
+    }
+
     ScrollView {
         anchors.fill: parent
         contentWidth: availableWidth
@@ -451,7 +458,7 @@ Item {
                 }
             }
 
-            // ---- wireguard -----------------------------------------------
+            // ---- vpn -----------------------------------------------------
             Card {
                 Layout.fillWidth: true
                 title: bridge.strings.vpn_title
@@ -467,10 +474,21 @@ Item {
                     wrapMode: Text.WordWrap
                 }
                 Label {
-                    visible: bridge.vpn.supported === true && bridge.vpn.tunnels.length === 0
+                    visible: bridge.vpn.supported !== true
+                    Layout.fillWidth: true
+                    text: bridge.strings.vpn_driver_hint
+                    color: Theme.faint
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+                Label {
+                    visible: bridge.vpn.supported === true
+                             && (bridge.vpn.tunnels || []).length === 0
+                    Layout.fillWidth: true
                     text: bridge.strings.vpn_empty
                     color: Theme.muted
                     font.pixelSize: Theme.fontBody
+                    wrapMode: Text.WordWrap
                 }
                 Repeater {
                     model: bridge.vpn.tunnels || []
@@ -493,19 +511,37 @@ Item {
                                 tone: tunnelRow.modelData.active ? "ok" : "neutral"
                                 small: true
                             }
-                            Label {
-                                text: tunnelRow.modelData.name
-                                color: Theme.text
-                                font.pixelSize: Theme.fontBody
-                                font.family: "monospace"
+                            ColumnLayout {
                                 Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    text: tunnelRow.modelData.name
+                                    color: Theme.text
+                                    font.pixelSize: Theme.fontBody
+                                    font.family: "monospace"
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: (tunnelRow.modelData.kind || "")
+                                          + (tunnelRow.modelData.interface
+                                             && tunnelRow.modelData.interface !== tunnelRow.modelData.name
+                                             ? "  ·  " + tunnelRow.modelData.interface : "")
+                                          + ((tunnelRow.modelData.error || "") !== ""
+                                             ? "  ·  " + tunnelRow.modelData.error : "")
+                                    color: (tunnelRow.modelData.error || "") !== ""
+                                           ? Theme.amber : Theme.muted
+                                    font.pixelSize: Theme.fontSmall
+                                    elide: Text.ElideRight
+                                }
                             }
                             Label {
-                                text: (tunnelRow.modelData.peers || []).length + " "
-                                      + bridge.strings.vpn_peers
+                                readonly property int count: (tunnelRow.modelData.peers || []).length
+                                text: count + " " + (count === 1 ? bridge.strings.vpn_peer
+                                                                : bridge.strings.vpn_peers)
                                 color: Theme.muted
                                 font.pixelSize: Theme.fontSmall
                                 visible: page.width > 620
+                                         && tunnelRow.modelData.peers_available === true
                             }
                             Button {
                                 text: tunnelRow.modelData.active ? bridge.strings.vpn_down
@@ -525,6 +561,95 @@ Item {
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
+                        }
+                    }
+                }
+
+                // The kill switch is one switch, not one per tunnel: only one
+                // tunnel can be the one traffic is allowed through.
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: (bridge.vpn.killswitch || {}).available === true
+                    implicitHeight: killRow.implicitHeight + 18
+                    radius: Theme.radiusSmall
+                    color: Theme.surfaceAlt
+
+                    RowLayout {
+                        id: killRow
+                        anchors.fill: parent
+                        anchors.margins: 9
+                        spacing: 10
+                        Pill {
+                            text: (bridge.vpn.killswitch || {}).armed === true
+                                  ? bridge.strings.word_on : bridge.strings.word_off
+                            tone: (bridge.vpn.killswitch || {}).armed === true
+                                  ? "ok" : "neutral"
+                            small: true
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                text: bridge.strings.vpn_killswitch
+                                color: Theme.text
+                                font.pixelSize: Theme.fontBody
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: (bridge.vpn.killswitch || {}).armed === true
+                                      ? ((bridge.vpn.killswitch || {}).detail
+                                         || bridge.strings.vpn_killswitch_hint)
+                                      : bridge.strings.vpn_killswitch_hint
+                                color: Theme.muted
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Toggle {
+                            checked: (bridge.vpn.killswitch || {}).armed === true
+                            enabled: (bridge.vpn.killswitch || {}).can_edit === true
+                                     || (bridge.vpn.killswitch || {}).armed === true
+                            onToggled: bridge.vpnKillSwitch(checked)
+                        }
+                    }
+                }
+                Label {
+                    visible: (bridge.vpn.killswitch || {}).available === true
+                             && (bridge.vpn.killswitch || {}).can_edit !== true
+                    Layout.fillWidth: true
+                    text: bridge.strings.vpn_needs_root
+                    color: Theme.amber
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label {
+                        Layout.fillWidth: true
+                        text: (bridge.vpn.dns || []).length
+                              ? bridge.strings.vpn_dns + ": "
+                                + (bridge.vpn.dns || []).map(function (item) {
+                                      return item.server;
+                                  }).join(", ")
+                              : ""
+                        color: Theme.muted
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                    Button {
+                        text: bridge.strings.vpn_import
+                        onClicked: vpnDialog.open()
+                        background: Rectangle {
+                            radius: 6
+                            color: Theme.surface
+                            border.color: Theme.border
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
                 }
