@@ -108,7 +108,9 @@ Top level, and what each part is for:
   the definitions bundle builder. Not imported by the app, run by hand.
 * `tests/` — 18 files, 356 tests.
 * `docs/`, `preview/`, `assets/`, `history/` (kept empty on purpose, see
-  `.gitignore`), `.github/workflows/` (one workflow, six jobs).
+  `.gitignore`), `.github/workflows/` (two workflows: the build and release
+  pipeline with its six jobs, and a feed refresh; a gh-pages branch is deployed
+  separately by GitHub Pages).
 
 Module-level scan: every module under `core/`, `ui/` and `installer/` is
 imported by something. There is no orphaned module. The only unreferenced files
