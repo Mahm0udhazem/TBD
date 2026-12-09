@@ -39,9 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prints it beside the zero, so an empty IOC list never reads as "nothing was
   known today".
 - The first signed bundle is published and a clean install picks it up with no
-  configuration: bundle `2026.12.09`, 100 hashes and 40 rules, where the seed
-  set it replaces had 1 hash and 5 rules. A bundle whose payload does not match
-  its manifest is refused before anything is unpacked.
+  configuration: bundle `2026.12.09` carries MalwareBazaar hashes, the abuse.ch
+  blocklist, and the repository's patterns and rules, where the seed set it
+  replaces had 1 hash and 5 rules. A bundle whose payload does not match its
+  manifest is refused before anything is unpacked.
 - Everything that reports on a scan now says which set it used: `tbd scan`
   prints the bundle version and its age, or says plainly that it is on the
   built-in seed set with nothing downloaded yet; `tbd update status` has an
