@@ -72,6 +72,15 @@ jobs:
           python -m pip install maturin
           python -m maturin build --release --manifest-path native/Cargo.toml --out wheels
           python -m pip install wheels/*.whl
+      - name: Lint the QML the window loads
+        shell: bash
+        # Pages are lazy loaders: a broken page still opens the window, so it
+        # ships green and only fails when the person clicks that page. qmllint
+        # parses every file without a display and returns non-zero on a syntax
+        # error. It also reports style warnings on this tree, which do not fail
+        # the step yet; those are listed in docs/audit.md and get cleaned up
+        # with a rendered check behind each one.
+        run: pyside6-qmllint ui/qml/*.qml
       - name: Build portable TBD (onedir)
         shell: pwsh
         run: |
@@ -90,7 +99,11 @@ jobs:
           if (-not $iscc) {
             $iscc = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           }
-          & $iscc installer\tbd_installer.iss
+          # The installer's own version number comes from core/version.py, the
+          # same file the About box reads, so Apps & features cannot disagree
+          # with the app. The .iss refuses to build without it.
+          $expected = (Select-String -Path core/version.py -Pattern '__version__ = "([0-9][0-9.]*)"').Matches[0].Groups[1].Value
+          & $iscc "/DMyAppVersion=$expected" installer\tbd_installer.iss
       - name: Smoke test the installed app (must open and stay responsive)
         shell: pwsh
         run: |
@@ -117,6 +130,19 @@ jobs:
               throw "The tag says $tagVersion and core/version.py says $expected. One of them is wrong."
             }
           }
+          # Windows shows its own copy of the version in Apps & features. It
+          # comes from the installer, not the app, so check it here: this is the
+          # check that would have caught the installer labelled 2.0.0.
+          $regVersion = $null
+          foreach ($root in @('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+            Get-ItemProperty $root -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -eq 'TBD' } |
+              ForEach-Object { $regVersion = $_.DisplayVersion }
+          }
+          if (-not $regVersion) { throw "The installed app did not register itself in Apps & features." }
+          Write-Host "Apps & features says version $regVersion"
+          if ($regVersion -ne $expected) { throw "Apps & features says $regVersion and this build is $expected. The installer's version has gone stale." }
+
           $vf = Join-Path $env:TEMP 'tbd-version.txt'
           if (Test-Path $vf) { Remove-Item $vf }
           # Start-Process, not the call operator: this is a windowed binary, so
