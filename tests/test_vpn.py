@@ -746,6 +746,12 @@ class SwitchBackend:
     def path(self, name):
         return self.directory / (name + ".conf")
 
+    def supported(self):
+        return True
+
+    def reason(self):
+        return ""
+
     def snapshot(self):
         if not self.active_server:
             return {"supported": True, "reason": "", "tunnels": []}
@@ -972,3 +978,32 @@ def test_a_failed_switch_with_nothing_connected_does_not_claim_a_block(tmp_path)
     assert "stays blocked" not in message
     # Nothing was up, so there was no previous server to put back.
     assert backend.up_calls == ["a.example:51820"]
+
+
+# ------------------------------------------- saying what is really happening ---
+
+def test_a_tunnel_that_is_up_with_the_kill_switch_off_is_not_called_protected(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=False,
+                                                  active="a.example:51820")
+    protection = client.snapshot(refresh=True)["protection"]
+    assert protection == {"tunnel": "wg0", "armed": False, "protected": False}
+    ok, message = client.up("wg0")
+    assert ok, message
+    assert "out unprotected" in message
+
+
+def test_a_tunnel_with_the_kill_switch_armed_is_reported_as_protected(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=True,
+                                                  active="a.example:51820")
+    protection = client.snapshot(refresh=True)["protection"]
+    assert protection["protected"] is True and protection["armed"] is True
+
+
+def test_every_tunnel_says_whether_its_driver_is_installed(tmp_path, monkeypatch):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=True,
+                                                  active="a.example:51820")
+    monkeypatch.setattr(backend, "supported", lambda: False)
+    monkeypatch.setattr(backend, "reason", lambda: "wg-quick is not installed.")
+    entry = client.snapshot(refresh=True)["tunnels"][0]
+    assert entry["driver"] is False
+    assert entry["driver_reason"] == "wg-quick is not installed."

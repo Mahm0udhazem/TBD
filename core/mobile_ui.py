@@ -739,8 +739,12 @@ APP_JS = """(function () {
               act('/api/vpn/switch', {name: tunnel.name}, vpnMsg, refresh);
             }, 'small'));
           }
+          if (tunnel.driver === false && !tunnel.active) { flip.disabled = true; }
           var note = (tunnel.kind || '') + ' \u00b7 '
             + (tunnel.active ? 'connected' : 'stopped');
+          if (tunnel.driver === false) {
+            note += ' \u00b7 ' + (tunnel.driver_reason || 'driver not installed');
+          }
           if (tunnel.interface && tunnel.interface !== tunnel.name) {
             note += ' \u00b7 ' + tunnel.interface;
           }
@@ -752,6 +756,11 @@ APP_JS = """(function () {
           else if (endpoints.length > 1) { note += ' \u00b7 ' + endpoints.length + ' servers'; }
           vpnCard.appendChild(itemLine(tunnel.name, note, buttons));
         });
+        var protection = data.protection || {};
+        if (protection.tunnel && !protection.armed) {
+          vpnCard.appendChild(hint('Connected, but the kill switch is off: if this tunnel '
+            + 'drops, traffic goes out unprotected.'));
+        }
         var killswitch = data.killswitch || {};
         if (killswitch.available) {
           var flipKs = button(killswitch.armed ? 'Turn off kill switch'

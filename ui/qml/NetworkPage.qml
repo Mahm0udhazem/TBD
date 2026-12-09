@@ -519,6 +519,9 @@ Item {
                                              ? "  ·  " + tunnelRow.modelData.interface : "")
                                           + ((tunnelRow.modelData.error || "") !== ""
                                              ? "  ·  " + tunnelRow.modelData.error : "")
+                                          + (tunnelRow.modelData.driver === false
+                                             && (tunnelRow.modelData.driver_reason || "") !== ""
+                                             ? "  ·  " + tunnelRow.modelData.driver_reason : "")
                                     color: (tunnelRow.modelData.error || "") !== ""
                                            ? Theme.amber : Theme.muted
                                     font.pixelSize: Theme.fontSmall
@@ -558,6 +561,12 @@ Item {
                                 onClicked: tunnelRow.modelData.active
                                            ? bridge.vpnDown(tunnelRow.modelData.name)
                                            : bridge.vpnUp(tunnelRow.modelData.name)
+                                enabled: tunnelRow.modelData.active === true
+                                         || tunnelRow.modelData.driver !== false
+                                opacity: enabled ? 1.0 : 0.45
+                                ToolTip.visible: hovered && !enabled
+                                ToolTip.text: tunnelRow.modelData.driver_reason
+                                              || bridge.strings.vpn_driver_missing
                                 background: Rectangle {
                                     radius: 6
                                     color: Theme.surface
@@ -572,6 +581,16 @@ Item {
                             }
                         }
                     }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: ((bridge.vpn.protection || {}).tunnel || "") !== ""
+                             && (bridge.vpn.protection || {}).armed !== true
+                    text: bridge.strings.vpn_unprotected
+                    color: Theme.amber
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
                 }
 
                 // The kill switch is one switch, not one per tunnel: only one

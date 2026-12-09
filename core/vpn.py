@@ -78,23 +78,37 @@ class VPNClient:
 
     # -- reading ------------------------------------------------------------
     def backends(self) -> dict:
-        return {
-            "wireguard": {"supported": self.wireguard.supported(),
-                          "reason": self.wireguard.reason()},
-            "openvpn": {"supported": self.openvpn.supported(),
-                        "reason": self.openvpn.reason()},
-        }
+        """What each transport can do here, never raising: a backend that
+        cannot even answer must not blank the whole page."""
+        rows = {}
+        for kind, backend in (("wireguard", self.wireguard), ("openvpn", self.openvpn)):
+            try:
+                rows[kind] = {"supported": bool(backend.supported()),
+                              "reason": str(backend.reason() or "")}
+            except Exception as exc:
+                rows[kind] = {"supported": False,
+                              "reason": type(exc).__name__ + ": " + str(exc)}
+        return rows
 
     def tunnels(self) -> list:
         entries = []
-        for backend in (self.wireguard, self.openvpn):
+        backends = self.backends()
+        for kind, backend in (("wireguard", self.wireguard), ("openvpn", self.openvpn)):
             try:
-                entries.extend(backend.snapshot().get("tunnels", []))
+                found = backend.snapshot().get("tunnels", [])
             except Exception as exc:  # a broken tunnel must not blank the page
-                entries.append({"name": "?", "kind": "unknown", "active": False,
-                                "error": type(exc).__name__ + ": " + str(exc),
-                                "peers": [], "endpoints": [], "dns": [],
-                                "interface": ""})
+                found = [{"name": "?", "kind": "unknown", "active": False,
+                          "error": type(exc).__name__ + ": " + str(exc),
+                          "peers": [], "endpoints": [], "dns": [], "interface": ""}]
+            for entry in found:
+                entry = dict(entry)
+                entry.setdefault("kind", kind)
+                # Whether the driver for this kind is on the host at all, so a
+                # Connect button can say why it will not work instead of being
+                # clicked and failing.
+                entry["driver"] = bool(backends.get(kind, {}).get("supported"))
+                entry["driver_reason"] = str(backends.get(kind, {}).get("reason") or "")
+                entries.append(entry)
         return entries
 
     def find(self, name: str):
@@ -141,6 +155,14 @@ class VPNClient:
             "auto_killswitch": self.auto_killswitch,
             "ip_check": {"url": self.ip_check_url,
                          "enabled": bool(self.ip_check_url)},
+            # What a tunnel being up actually means right now. "Connected" on
+            # its own is not "protected": without the kill switch a dropped
+            # tunnel leaks, and the page has to be able to say so.
+            "protection": {
+                "tunnel": running[0].get("name", "") if running else "",
+                "armed": bool(killswitch.get("armed")),
+                "protected": bool(running) and bool(killswitch.get("armed")),
+            },
         }
         self._cache = snapshot
         self._cache_at = time.monotonic()
@@ -168,6 +190,9 @@ class VPNClient:
             else:
                 message += (" The kill switch was not armed: the tunnel did not report "
                             "an interface name.")
+        if not self.killswitch.status().get("armed"):
+            message += (" The kill switch is off, so if this tunnel drops, traffic goes "
+                        "out unprotected.")
         return True, message
 
     def down(self, name: str) -> tuple:

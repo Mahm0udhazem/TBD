@@ -866,6 +866,10 @@ def cmd_vpn(args) -> int:
     if getattr(args, "json", False):
         print(json.dumps(snapshot, indent=2))
         return 0
+    protection = snapshot.get("protection") or {}
+    if protection.get("tunnel") and not protection.get("armed"):
+        print("  " + str(protection["tunnel"]) + " is up and the kill switch is off: if the "
+              "tunnel drops, traffic goes out unprotected.")
     for line in _vpn_lines(snapshot):
         print(line)
     if not snapshot["supported"] and not snapshot["tunnels"]:
