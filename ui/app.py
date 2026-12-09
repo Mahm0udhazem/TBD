@@ -546,12 +546,12 @@ class Bridge(QObject):
         try:
             path = psutil.Process(pid).exe()
         except Exception as exc:
-            self.toast("ERROR", str(exc))
+            self.toast.emit("ERROR", str(exc))
             return
         ok, message, commands = self.firewall.block_program(path)
         self._fw_command = " ".join(commands[0]) if commands else ""
         self._fw_error = "" if ok else message
-        self.toast("OK" if ok else "ERROR",
+        self.toast.emit("OK" if ok else "ERROR",
                    I18n.t("proc_blocked") if ok else message)
         self.firewallChanged.emit()
         self.refreshProcesses()
@@ -709,7 +709,7 @@ class Bridge(QObject):
         )
         self._fw_command = " ".join(commands[-1]) if commands else ""
         self._fw_error = "" if ok else message
-        self.toast("OK" if ok else "ERROR",
+        self.toast.emit("OK" if ok else "ERROR",
                    I18n.t("fw_rule_added") if ok else message)
         self.refreshNetwork()
 
@@ -718,7 +718,7 @@ class Bridge(QObject):
         ok, message, commands = self.firewall.delete_rule(rule_id)
         self._fw_command = " ".join(commands[0]) if commands else ""
         self._fw_error = "" if ok else message
-        self.toast("OK" if ok else "ERROR",
+        self.toast.emit("OK" if ok else "ERROR",
                    I18n.t("fw_rule_deleted") if ok else message)
         self.refreshNetwork()
 
@@ -727,48 +727,48 @@ class Bridge(QObject):
         ok, message, commands = self.firewall.set_enabled(enabled)
         self._fw_command = " ".join(commands[0]) if commands else ""
         self._fw_error = "" if ok else message
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshNetwork()
 
     @Slot(str)
     def unban(self, address):
         ok, message = self.guard.unban(address)
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshBans()
 
     @Slot(str)
     def vpnUp(self, name):
         ok, message = self.vpn_client.up(name)
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     @Slot(str)
     def vpnDown(self, name):
         ok, message = self.vpn_client.down(name)
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     @Slot(bool)
     def vpnKillSwitch(self, armed):
         ok, message = self.vpn_client.killswitch_set(bool(armed))
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     @Slot(str)
     def vpnSwitch(self, name):
         ok, message = self.vpn_client.switch(name)
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     @Slot()
     def vpnPublicIp(self):
         ok, message = self.vpn_client.public_ip()
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
 
     @Slot(str)
     def vpnImport(self, path):
         ok, message, _name = self.vpn_client.import_config(path)
-        self.toast("OK" if ok else "ERROR", message)
+        self.toast.emit("OK" if ok else "ERROR", message)
         self.refreshVpn()
 
     # ---------------------------------------------------------- integration ---
@@ -780,12 +780,12 @@ class Bridge(QObject):
                 self.config["panel"]["enabled"] = True
                 self.config["panel"]["token"] = self.panel.token
                 self.settings_manager.save_settings(self.config)
-            self.toast("OK" if ok else "ERROR", message + (" " + url if ok else ""))
+            self.toast.emit("OK" if ok else "ERROR", message + (" " + url if ok else ""))
         else:
             self.panel.stop()
             self.config["panel"]["enabled"] = False
             self.settings_manager.save_settings(self.config)
-            self.toast("OK", I18n.t("set_panel_stopped"))
+            self.toast.emit("OK", I18n.t("set_panel_stopped"))
         self.settingsChanged.emit()
 
     @Slot()
@@ -798,7 +798,7 @@ class Bridge(QObject):
     @Slot()
     def telegramTest(self):
         ok, message = self.telegram.test()
-        self.toast("OK" if ok else "ERROR",
+        self.toast.emit("OK" if ok else "ERROR",
                    I18n.t("set_telegram_sent") if ok else
                    I18n.t("set_telegram_failed") + " " + message)
 
@@ -884,9 +884,9 @@ class Bridge(QObject):
                           for item in self._logs),
                 encoding="utf-8",
             )
-            self.toast("OK", I18n.t("act_exported") + " " + str(target))
+            self.toast.emit("OK", I18n.t("act_exported") + " " + str(target))
         except Exception as exc:
-            self.toast("ERROR", str(exc))
+            self.toast.emit("ERROR", str(exc))
 
     # ------------------------------------------------------------ internals ---
     def _base_dir(self) -> Path:
@@ -933,7 +933,7 @@ class Bridge(QObject):
             elif kind == "feeds":
                 ok, message, count = payload
                 self._feed_status = self.feeds.status()
-                self.toast("OK" if ok else "ERROR", message)
+                self.toast.emit("OK" if ok else "ERROR", message)
                 self.settingsChanged.emit()
             elif kind == "firewall":
                 self._firewall_state = payload
