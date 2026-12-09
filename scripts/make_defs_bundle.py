@@ -55,7 +55,8 @@ def _tar(entries: dict) -> bytes:
 
 
 def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
-          key_path: Path, version: str = "", note: str = "") -> bytes:
+          key_path: Path, version: str = "", note: str = "",
+          extra: dict = None) -> bytes:
     # A bundle may carry only one of the four lists; the ones left out are
     # empty files rather than a crash.
     hashes = hashes or b""
@@ -69,12 +70,17 @@ def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
         return len([line for line in data.decode("utf-8", "replace").splitlines()
                     if line.strip() and not line.startswith("#")])
 
-    payload = _tar({
+    payload_files = {
         "hashes.txt": hashes,
         "patterns.txt": patterns,
         "iocs.txt": iocs,
         "rules.yar": rules,
-    })
+    }
+    # Sidecars the client ignores, such as the first-seen date behind each
+    # hash, so a bundle can carry its own history forward.
+    for name, data in (extra or {}).items():
+        payload_files[str(name)] = data
+    payload = _tar(payload_files)
     manifest = {
         "schema": SCHEMA,
         "version": version or time.strftime("%Y.%m.%d"),

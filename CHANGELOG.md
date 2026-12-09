@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every six hours (first attempt after 90 seconds), verifies the signature,
   installs a newer one and records the outcome. A machine with no network keeps
   the bundle it already has and the failure is recorded rather than raised.
+- The daily bundle accumulates instead of replacing. Yesterday's hashes are
+  carried forward, so a short feed page can no longer make a machine less
+  protected after an update than before it: entries leave only when they are
+  older than 30 days, and a 50,000-hash cap (about 3.3 MB) evicts the oldest
+  first so the download cannot grow without bound.
 - The daily bundle now fetches the blocklist before it builds, so a fresh CI
   checkout is not silently empty of network indicators. When the blocklist
   yields nothing, the bundle's signed manifest carries the reason and `tbd scan`

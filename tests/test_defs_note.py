@@ -55,3 +55,28 @@ def test_the_scan_line_stays_quiet_when_iocs_arrived(monkeypatch):
     line = definitions.summary_line()
     assert "12 network IOC(s)" in line
     assert "stale note" not in line
+
+
+def test_yesterdays_hashes_survive_a_short_feed_day():
+    # The defect this guards: a machine that had 100 hashes yesterday must not
+    # drop to 14 because today's page was short.
+    import scripts.build_daily_defs as daily
+
+    yesterday = {"a" * 64: "2026.12.08", "b" * 64: "2026.12.01"}
+    today = ["c" * 64]
+    hashes, meta = daily.merge_hashes(yesterday, today, "2026.12.09")
+    assert set(hashes) == {"a" * 64, "b" * 64, "c" * 64}
+    assert meta["c" * 64] == "2026-12-09"
+
+
+def test_hashes_age_out_and_the_set_is_capped():
+    import scripts.build_daily_defs as daily
+
+    old = {"f" * 64: "2026.01.01"}          # far older than the window
+    recent = {f"{i:064x}": "2026.12.09" for i in range(5)}
+    hashes, _ = daily.merge_hashes({**old, **recent}, [], "2026.12.09", cap=3)
+    assert "f" * 64 not in hashes
+    assert len(hashes) == 3
+
+    hashes, _ = daily.merge_hashes(recent, [], "2026.12.09", cap=3)
+    assert len(hashes) == 3
