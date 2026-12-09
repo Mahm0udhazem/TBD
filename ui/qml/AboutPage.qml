@@ -18,10 +18,14 @@ Item {
             x: Theme.pad
             y: Theme.pad
 
+            PageHeader {
+                title: bridge.strings.nav_about
+                subtitle: bridge.strings.app_tagline
+            }
+
             Card {
                 Layout.fillWidth: true
                 title: "TBD"
-                subtitle: bridge.strings.app_tagline
                 accent: Theme.accent
 
                 RowLayout {

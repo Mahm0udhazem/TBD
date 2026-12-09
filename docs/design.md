@@ -34,7 +34,9 @@ Rules that keep it calm:
   in the same view are already two.
 - Amber text or tint means "look here". Red is reserved for a threat or an
   action that destroys something. Green only ever means protected or enabled.
-  Blue never carries state.
+  Links are `accent` too: one brand colour beats a second one nobody asked for.
+  `info` blue exists for a tone that has to read as neither brand nor alarm,
+  and no screen uses it yet.
 - `accentFill` is the same amber in both themes because it is a fill; `accent`
   darkens in light so amber words keep contrast on white.
 - No shadows. On `#0b0e14` they read as dirt. Separation comes from one
