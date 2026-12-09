@@ -42,6 +42,13 @@ window normally and fails only when someone clicks it. The Windows job now runs
 errors and 548 warnings, so the step gates syntax errors today; see section 3
 for the warnings.
 
+**Three places in the window failed silently**, and all three now say what
+happened: a blocked-program lookup that failed left blocked programs looking
+ordinary, a process pass that stopped early showed a short list that looked like
+a quiet machine, and a stats tick that failed froze the CPU, memory and disk
+numbers at their last good values. Each logs, and the process table tells the
+person its list is incomplete.
+
 **Three real bugs from the mobile work**, merged after the release:
 `is_private` failed open on an empty or unparseable address; `toast` is a Qt
 signal and was called as a method in 22 places, so every action in the window
@@ -55,8 +62,6 @@ window looks like it worked.
 
 | Where | What happens now | Live or latent |
 | --- | --- | --- |
-| `ui/app.py:539` | The process-table worker wraps the whole refresh in `except Exception: pass`. One failing row abandons the rest, the page keeps the previous list and says nothing. | live |
-| `ui/app.py:998` | The stats tick swallows every error, so the CPU/RAM/disk numbers freeze at their last values with no indication they are stale. | live |
 | `ui/app.py:1099` | A failed desktop notification falls through to `print(..., file=sys.stderr)`. The Windows build is PyInstaller `noconsole`, so that text goes nowhere. | latent |
 | `core/killswitch.py:83` | The DNS fallback for a tunnel endpoint swallows every error and returns an empty list. The kill switch then records `endpoints: []` with no reason given, and what that means for the armed rules depends on `plan()`. | latent |
 
@@ -64,10 +69,11 @@ window looks like it worked.
 501 `unqualified` (the `bridge` context property, expected in this style), 27
 `missing-property`, 18 `incompatible-type` (a `QColor` bound to a string
 property, mostly `accent: Theme.accent`), 5 `index`, 3 unused imports, 1
-`import` (Theme declares `pragma Singleton` but is not marked as a singleton in
-`qmldir`), 1 block-scope variable declaration. The `missing-property` ones are
-the class that would break a page; they need a rendered check before they are
-changed, so the lint step gates errors and not warnings for now.
+`import` warning on `Theme.qml` (the `qmldir` does declare `singleton Theme`, so
+that one is the tool not seeing the import path), 1 block-scope variable
+declaration. The `missing-property` ones are the class that would break a page;
+they need a rendered check before they are changed, so the lint step gates
+errors and not warnings for now.
 
 **Stale docs.** `ROADMAP.md` still opens with "Where it is now (2.1.1)".
 
