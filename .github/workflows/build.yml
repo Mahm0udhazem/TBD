@@ -285,10 +285,11 @@ jobs:
 
   macos:
     needs: [tests, bench]
-    # macOS runners are the scarce ones, so macOS is built on tags only and is
-    # best effort. A job that never gets a runner is a warning in the release
-    # log, not a red release and not something to re-run by hand three times.
-    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    # macOS used to run on tags only, which meant a dry run on a branch could
+    # never show whether the dmg still builds: the one platform that needs a
+    # scarce runner was also the one nobody could check before releasing. It now
+    # runs on both triggers. A job that never gets a runner is still only a
+    # warning in the release log, not a red release.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
