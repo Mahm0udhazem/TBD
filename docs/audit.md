@@ -117,6 +117,14 @@ Module-level scan: every module under `core/`, `ui/` and `installer/` is
 imported by something. There is no orphaned module. The only unreferenced files
 are the three scripts, which are development tools by design.
 
+**Duplicated helpers.** Two functions have byte-identical bodies in two
+modules: `_exe` in `ui/app.py:1071` and `core/mobile_actions.py:173`, and the
+silent `log_message` override in `core/panel.py:78` and `core/mobile.py:659`.
+Both are four lines or fewer and both copies currently agree. Left as they are:
+merging them means touching two HTTP servers and the window for no behaviour
+change, and the copies are small enough to read at a glance. Worth knowing they
+exist if one of them ever grows a fix the other does not get.
+
 ## 4. Checked and clean
 
 * Nothing generated is tracked: no `__pycache__`, no `dist/`, no wheels, no
@@ -129,6 +137,14 @@ are the three scripts, which are development tools by design.
   tunnel interface name rather than guessing.
 * The public-address check is opt-in and does nothing until a URL is set.
 * No credentials in the tree.
+* Every test asserts something. The two functions a scan flagged as
+  assertion-free are a nested helper inside a fake class and a test that raises
+  `AssertionError` itself.
+* Nothing in the tree needs newer than Python 3.9 syntax, so the README's 3.9
+  badge is not a lie. CI runs 3.10 and 3.12.
+* The feed list is empty by default and there is no key, so the feeds being
+  "on" makes no network request until someone configures a source. The README's
+  "no cloud" claim still holds as written.
 
 ## 5. Numbers
 
