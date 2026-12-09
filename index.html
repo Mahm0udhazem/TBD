@@ -148,7 +148,7 @@ html[dir="rtl"] .demo-tag{letter-spacing:0;text-transform:none;font-size:11px}
 
 /* ---------- downloads ---------- */
 .dl-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:56px}
-.dl-plat{border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--surface);
+.dl-plat{opacity:1;border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--surface);
   display:flex;flex-direction:column;gap:14px;transition:border-color .3s}
 .dl-plat:hover{border-color:var(--border-strong)}
 .dl-plat-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -1585,7 +1585,7 @@ const DEMO = (() => {
       { os: "macos", name: "macOS", assets: latest.assets.filter((a) => a.os === "macos") }
     ];
     $("#dlTop").innerHTML = plats.map((p) => `
-      <div class="dl-plat reveal">
+      <div class="dl-plat">
         <div class="dl-plat-head"><h3>${p.name}</h3><span>${I18N[lang]["dl.latest"]} · ${latest.tag}</span></div>
         ${p.assets.map((a) => `<div class="dl-asset"><span>${a.name}</span>${dlButton(latest.tag, a)}</div>`).join("")}
       </div>`).join("");
@@ -1835,4 +1835,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-    </html>
+         </html>
