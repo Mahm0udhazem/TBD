@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `scripts/install.sh`: one line installs TBD on Linux into `~/.local`, with no
+  root, no package manager and no Python. It downloads the AppImage, writes a
+  `tbd` wrapper that falls back to unpack-and-run when the machine has no FUSE,
+  and prints the version it installed. macOS gets the source route, because the
+  current releases carry no macOS build.
 - Definitions actually arrive. `core/signature_engine.py` now reads the bundle
   `tbd update apply` installed, so an applied bundle is the one the scanner
   matches against; before this, `load_signatures()` read only the seed file

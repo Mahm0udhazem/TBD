@@ -21,7 +21,21 @@ Qt.
 
 ## Try it
 
-Headless: one dependency, no Qt, no root.
+On Linux, one line installs the release build into `~/.local`, with no root, no
+package manager and no Python:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahm0udhazem/TBD/main/scripts/install.sh | sh
+tbd doctor
+```
+
+The script downloads the AppImage into `~/.local/lib/tbd` and writes a small
+`tbd` wrapper beside it, which runs through FUSE where the machine has it and
+unpacks and runs where it does not. `TBD_PREFIX` puts it somewhere else. On
+macOS the script says there is no build in the current release and prints the
+source route instead; Windows uses the installer from the releases page.
+
+Headless from source: one dependency, no Qt, no root.
 
 ```bash
 git clone https://github.com/Mahm0udhazem/TBD.git
@@ -45,7 +59,7 @@ Optional: `pip install watchdog` makes the file guard event driven on installs
 without the Rust core.
 
 Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
-`TBD-x86_64.AppImage` for Linux, `TBD.dmg` for macOS, from the
+`TBD-x86_64.AppImage` for Linux, from the
 [releases page](https://github.com/Mahm0udhazem/TBD/releases).
 
 ![Overview](preview/overview_1400x880.png)
@@ -61,7 +75,7 @@ Prebuilt packages: `TBD_Setup.exe` and a portable folder for Windows,
 | **File scanner** | Static analysis with no network: entropy, PE sections and import table, ransom-note strings, script flags, local SHA-256 hashes, ASCII patterns, YARA-style rules through the Rust core. Files over 64 MB are sampled and the result says so. Symbolic links are refused. |
 | **Live file guard** | Reacts to a changed file of a type that can execute, scans it once, and quarantines a match when auto-kill is on. Uses OS change events where they exist, and a 30 second sweep where they do not. |
 | **Quarantine vault** | Keeps the original path. Restore verifies the bytes against the SHA-256 recorded when the file was taken and swaps the file into place. AES-GCM when the Rust core is installed, fixed-XOR obfuscation when it is not. |
-| **Signed definitions** | `tbd update install` checks an Ed25519 signature over a bundle before anything is unpacked, installs it atomically, and keeps the previous set for `tbd update rollback`. The public key is pinned in the code and is empty until a release key exists, so installs are refused today. |
+| **Signed definitions** | `tbd update install` checks an Ed25519 signature over a bundle before anything is unpacked, installs it atomically, and keeps the previous set for `tbd update rollback`. The release public key is pinned in the code, so a stock install verifies definitions without being configured, and a bundle that fails to verify is refused with the previous set left in place. |
 | **Firewall control** | Rules you can list and delete: block a port, an address or (on Windows) a program. TBD only ever touches rules it created. |
 | **Brute-force guard** | Reads the authentication log, bans an address after 5 failures in 10 minutes, expires the ban after 60. Never bans loopback, private or link-local addresses. |
 | **Host isolation** | One action drops every network interface, another brings them back. |
@@ -166,9 +180,9 @@ These are the honest edges of the design, not a disclaimer paragraph.
   The file guard uses OS change events where it can and a 30 second sweep where
   it cannot.
 - **Not a signature vendor.** The bundled set is 1 hash, 10 ASCII patterns and
-  5 rules. There is no vendor lab, and the update path is in place but has no
-  release key yet, so `tbd update install` refuses every bundle until one is
-  pinned. Detections are scored heuristics, and heuristics have false positives:
+  5 rules. There is no vendor lab. The update path is real: the release public
+  key is pinned, CI signs a fresh bundle daily, and an install picks it up on
+  its own, but what arrives is assembled from public feeds and is small. Detections are scored heuristics, and heuristics have false positives:
   that is why killing and quarantining are off by default.
 - **The blocklist needs an abuse.ch Auth-Key.** Since 21 October 2026 their file
   exports answer HTTP 410 without one. Set `TBD_ABUSE_KEY` (or
