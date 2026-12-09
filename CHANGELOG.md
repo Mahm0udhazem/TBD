@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs, and its measured numbers underneath. It is off on a new install,
   because it has never run against a real machine's files.
 
+### Fixed
+- Two settings lines described behaviour the code does not have. "Terminate
+  detected threats" claimed that off still quarantines, and the real-time folder
+  guard claimed it quarantines a match; with auto-kill off nothing is
+  quarantined and nothing is ended. Both lines now say what happens and which
+  switch decides it.
+
 ### Changed
 - `use_ml_model` now defaults to off. It was on, which contradicted the
   documentation and switched on a classifier that needs optional dependencies
