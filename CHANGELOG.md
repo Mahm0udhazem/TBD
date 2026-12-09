@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pattern and rule files. It fails loudly when the signing key or the feed key
   is missing, because an unsigned bundle is refused by every install.
 
+- Definitions keep themselves current. A `DefinitionsUpdater` runs with the
+  engines in both `tbd run` and the window: it downloads the rolling bundle
+  every six hours (first attempt after 90 seconds), verifies the signature,
+  installs a newer one and records the outcome. A machine with no network keeps
+  the bundle it already has and the failure is recorded rather than raised.
+- Everything that reports on a scan now says which set it used: `tbd scan`
+  prints the bundle version and its age, or says plainly that it is on the
+  built-in seed set with nothing downloaded yet; `tbd update status` has an
+  "in use" line; `tbd doctor` has a definitions check that warns when nothing
+  has been downloaded or the bundle is more than three days old.
+
 ### Fixed
 - `scripts/make_defs_bundle.py` called the Ed25519 signing method on the class
   instead of on the key, which returns None on this cryptography version. Every

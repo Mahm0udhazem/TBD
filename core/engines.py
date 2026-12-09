@@ -29,6 +29,11 @@ class EngineHost:
         self._lock = threading.Lock()
         self.shields = {}
         self.build()
+        from core.updater import DefinitionsUpdater
+
+        # Definitions arrive on their own. A machine with no network keeps what
+        # it has; the updater records that and moves on.
+        self.updater = DefinitionsUpdater()
 
     # -- construction -------------------------------------------------------
     def build(self):
@@ -89,6 +94,10 @@ class EngineHost:
 
     # -- lifecycle ----------------------------------------------------------
     def start(self, only: tuple = None):
+        try:
+            self.updater.start()
+        except Exception:
+            pass
         for name, shield in self.shields.items():
             if only and name not in only:
                 continue
@@ -99,6 +108,10 @@ class EngineHost:
         self.started_at = self.started_at or time.time()
 
     def stop(self):
+        try:
+            self.updater.stop()
+        except Exception:
+            pass
         for shield in self.shields.values():
             try:
                 shield.stop()

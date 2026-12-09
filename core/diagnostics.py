@@ -200,6 +200,24 @@ def run_checks(settings: dict, firewall=None) -> list:
     except Exception as exc:
         add("wireguard", "warn", f"could not check the tunnel drivers: {exc}")
 
+    try:
+        from core import definitions
+
+        state = definitions.describe()
+        counts = state.get("counts") or {}
+        if state.get("source") == "seed":
+            add("definitions", "warn",
+                f"none downloaded yet; matching the built-in set "
+                f"({counts.get('hashes', 0)} hash(es), {counts.get('patterns', 0)} pattern(s))")
+        elif state.get("age_days", -1) > 3:
+            add("definitions", "warn",
+                f"bundle {state.get('version') or '?'} is {state.get('age_days')} day(s) old")
+        else:
+            add("definitions", "pass",
+                f"bundle {state.get('version') or '?'}, {counts.get('hashes', 0)} hash(es)")
+    except Exception as exc:
+        add("definitions", "warn", f"could not read them: {exc}")
+
     telegram = settings.get("telegram") or {}
     if telegram.get("enabled") and telegram.get("token") and telegram.get("chat_id"):
         add("telegram", "pass", "configured")

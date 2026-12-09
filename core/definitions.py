@@ -17,6 +17,7 @@ import base64
 import hashlib
 import io
 import json
+from datetime import datetime, timezone
 import os
 import shutil
 import tarfile
@@ -271,10 +272,78 @@ def rollback() -> dict:
     return {"rolled_back_to": target.name}
 
 
+def seed_counts() -> dict:
+    """What the set shipped in the repository holds."""
+    try:
+        data = json.loads((Path(__file__).resolve().parent.parent / "assets"
+                           / "signatures.json").read_text(encoding="utf-8"))
+        return {
+            "hashes": len(data.get("hashes", [])),
+            "patterns": len(data.get("patterns", [])),
+            "iocs": 0,
+            "rules": 0,
+        }
+    except Exception:
+        return {"hashes": 0, "patterns": 0, "iocs": 0, "rules": 0}
+
+
+def age_seconds() -> float:
+    """How long ago the installed bundle was built. -1 when nothing is installed."""
+    link = _current_link()
+    try:
+        manifest = json.loads((link / "manifest.json").read_text(encoding="utf-8"))
+    except Exception:
+        return -1
+    stamp = str(manifest.get("built_at") or "")
+    if not stamp:
+        return -1
+    try:
+        built = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return -1
+    return max(0.0, (datetime.now(timezone.utc) - built).total_seconds())
+
+
+def describe() -> dict:
+    """One honest sentence's worth of state for a report or a screen.
+
+    A machine with no network keeps whatever it last received, so "nothing
+    downloaded yet" and "three days old" are different states and both are
+    usable. Neither is an error; a scanner that stays quiet about which one it
+    is in is the problem.
+    """
+    state = status()
+    state.setdefault("key_pinned", bool(PUBLIC_KEY_B64))
+    if state["installed"]:
+        age = age_seconds()
+        state["age_days"] = round(age / 86400, 1) if age >= 0 else -1
+        state["source"] = "downloaded"
+    else:
+        state["counts"] = seed_counts()
+        state["age_days"] = -1
+        state["source"] = "seed"
+    return state
+
+
+def summary_line() -> str:
+    """How the signature set in use should be described to a person."""
+    state = describe()
+    counts = state.get("counts") or {}
+    if state.get("source") == "seed":
+        return (f"Signatures: built-in seed set only ({counts.get('hashes', 0)} hash(es), "
+                f"{counts.get('patterns', 0)} pattern(s)); no definitions downloaded yet.")
+    version = state.get("version") or "unknown"
+    age = state.get("age_days", -1)
+    age_text = "built just now" if age == 0 else f"{age} day(s) old"
+    return (f"Signatures: bundle {version} ({age_text}), {counts.get('hashes', 0)} hash(es), "
+            f"{counts.get('patterns', 0)} pattern(s), {counts.get('iocs', 0)} network IOC(s).")
+
+
 def status() -> dict:
     link = _current_link()
     if not link.exists():
-        return {"installed": False, "counts": {}, "version": ""}
+        return {"installed": False, "counts": {}, "version": "",
+                "key_pinned": bool(PUBLIC_KEY_B64)}
     manifest = {}
     try:
         manifest = json.loads((link / "manifest.json").read_text(encoding="utf-8"))

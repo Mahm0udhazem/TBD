@@ -466,6 +466,10 @@ def cmd_scan(args) -> int:
         print(json.dumps(payload, indent=2))
     else:
         print(f"Scanned {scanned} file(s), {len(results)} flagged.")
+        if signatures is not None:
+            from core import definitions
+
+            print(definitions.summary_line())
         if skipped:
             print(f"Stopped at --limit {args.limit}; {skipped} more file(s) were not scanned.")
         for item in results:
@@ -1132,6 +1136,16 @@ def cmd_update(args) -> int:
             f"key pinned: {'yes' if state.get('key_pinned') else 'no'}",
             f"previous  : {'available' if state.get('previous') else 'none'}",
         ]
+        # What scans actually match against right now, which is not always the
+        # same as what is installed: an offline machine keeps an older bundle
+        # and must be able to see that it is older.
+        described = definitions.describe()
+        if described["source"] == "seed":
+            lines.append("in use    : built-in seed set, nothing downloaded yet")
+        else:
+            age = described.get("age_days", -1)
+            age_text = "built just now" if age == 0 else f"{age} day(s) old"
+            lines.append(f"in use    : bundle {described.get('version') or '?'}, {age_text}")
         if state["counts"]:
             lines.append("counts    : " + ", ".join(
                 f"{name}={value}" for name, value in state["counts"].items()))
