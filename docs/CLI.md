@@ -185,6 +185,11 @@ python TBD.py vpn import ~/Downloads/office.ovpn
 python TBD.py vpn import ~/Downloads/wg0.conf --force
 python TBD.py vpn remove wg0 --yes
 python TBD.py vpn credentials office --user alice
+python TBD.py vpn servers wg0              every server that profile lists
+python TBD.py vpn switch wg0               the next server in that list
+python TBD.py vpn switch wg0 --server backup.example.com
+python TBD.py vpn up wg0 --server backup.example.com
+python TBD.py vpn ip                       the public IP, if vpn.ip_check_url is set
 python TBD.py vpn killswitch on [--tunnel wg0]
 python TBD.py vpn killswitch status [--json]
 python TBD.py vpn killswitch off

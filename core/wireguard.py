@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 SUFFIXES = (".conf",)
@@ -94,6 +95,43 @@ def _split_endpoint(value: str) -> dict:
     return {"host": host, "port": port or "51820"}
 
 
+def select_peer(text: str, host: str, port: str = "") -> str:
+    """A copy of a profile that keeps only the peer pointing at host[:port].
+
+    The interface section is copied line for line, because the keys, addresses
+    and DNS servers are the same whichever server the tunnel exits from. Only
+    the peer blocks are filtered, and the one that is kept is kept verbatim.
+    """
+    blocks = []
+    current = None
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            current = [line.strip("[]").strip().lower(), [raw]]
+            blocks.append(current)
+            continue
+        if current is None:
+            blocks.append(["", [raw]])
+        else:
+            current[1].append(raw)
+    kept = []
+    for kind, lines in blocks:
+        if kind != "peer":
+            kept.append(lines)
+            continue
+        endpoint = ""
+        for raw in lines:
+            line = raw.split("#", 1)[0].strip()
+            if line.lower().startswith("endpoint"):
+                endpoint = line.partition("=")[2].strip()
+        parts = _split_endpoint(endpoint) if endpoint else {"host": "", "port": ""}
+        if parts.get("host") == host and (not port or str(parts.get("port")) == str(port)):
+            kept.append(lines)
+    if not any(lines and lines[0].strip().lower() == "[peer]" for lines in kept):
+        raise ValueError("This profile has no peer that reaches " + str(host) + ".")
+    return "\n".join(line for lines in kept for line in lines) + "\n"
+
+
 def _run(command: list, timeout: int = 20) -> tuple:
     from core import spawn
 
@@ -123,6 +161,10 @@ def wireguard_exe() -> str:
 class WireGuard:
     def __init__(self, config_dir: Path = None):
         self.config_dir = Path(config_dir) if config_dir else default_config_dir()
+        # A profile with more than one peer is switched by handing wg-quick a
+        # copy that holds only the chosen peer, so the copy is kept here until
+        # the tunnel goes down.
+        self._selected = {}
 
     # -- capability ---------------------------------------------------------
     def supported(self) -> bool:
@@ -223,15 +265,71 @@ class WireGuard:
         return entry
 
     # -- lifecycle ----------------------------------------------------------
-    def up(self, name: str) -> tuple:
+    def servers(self, name: str) -> list:
+        """Every server this profile can exit from, in the order they appear."""
+        profile = self.profile(name)
+        rows = []
+        for index, peer in enumerate(profile.get("peers") or []):
+            endpoint = peer.get("endpoint") or {}
+            host = str(endpoint.get("host") or "")
+            if not host:
+                continue
+            port = str(endpoint.get("port") or "")
+            rows.append({"host": host, "port": port, "proto": "udp",
+                         "index": index,
+                         "public_key": str(peer.get("public_key") or ""),
+                         "label": host + (":" + port if port else "")})
+        return rows
+
+    def selected_path(self, name: str, server: str = "") -> tuple:
+        """(the file to hand wg-quick, error). The profile itself unless a
+        server was chosen and the profile lists more than one."""
+        name = self._clean(name)
+        if not server:
+            return self.path(name), ""
+        rows = self.servers(name)
+        match = [row for row in rows if server in (row["host"], row["label"])]
+        if not match:
+            listed = ", ".join(row["label"] for row in rows) or "nothing"
+            return None, ("This profile has no server called " + server
+                          + ". It lists: " + listed + ".")
+        if len(rows) == 1:
+            return self.path(name), ""
+        try:
+            text = self.path(name).read_text(encoding="utf-8", errors="replace")
+            selected = select_peer(text, match[0]["host"], match[0]["port"])
+        except OSError as exc:
+            return None, "Could not read that configuration: " + str(exc)
+        except ValueError as exc:
+            return None, str(exc)
+        try:
+            folder = self._selected.get(name)
+            if folder is None:
+                folder = Path(tempfile.mkdtemp(prefix="tbd-wg-"))
+                self._selected[name] = folder
+            target = folder / (name + ".conf")
+            _write_private(target, selected)
+        except OSError as exc:
+            return None, "Could not prepare the selected server: " + str(exc)
+        return target, ""
+
+    def _forget_selected(self, name: str) -> None:
+        folder = self._selected.pop(name, None)
+        if folder is not None:
+            shutil.rmtree(str(folder), ignore_errors=True)
+
+    def up(self, name: str, server: str = "") -> tuple:
         name = self._clean(name)
         if not self.supported():
             return False, self.reason()
         if not self._exists(name):
             return False, "No such configuration: " + name
+        target, error = self.selected_path(name, server)
+        if target is None:
+            return False, error
         if os.name == "nt":
             code, output = _run([wireguard_exe(), "/installtunnelservice",
-                                 str(self.path(name))], timeout=40)
+                                 str(target)], timeout=40)
             if code != 0:
                 return False, output or ("Windows refused to install the tunnel service "
                                          "for " + name + ".")
@@ -240,8 +338,13 @@ class WireGuard:
                 return False, ("The tunnel service was installed but is not running: "
                                + (running["detail"] or "no state reported"))
             return True, "Tunnel " + name + " is up."
-        code, output = _run(["wg-quick", "up", name], timeout=40)
-        return code == 0, output or ("Tunnel " + name + " is up.")
+        code, output = _run(["wg-quick", "up", str(target)], timeout=40)
+        if code != 0:
+            # Nothing is up, so the copy that pointed at the chosen server is
+            # not needed and must not be left behind with keys in it.
+            self._forget_selected(name)
+            return False, output or ("wg-quick refused to bring " + name + " up.")
+        return True, output or ("Tunnel " + name + " is up.")
 
     def down(self, name: str) -> tuple:
         name = self._clean(name)
@@ -249,14 +352,18 @@ class WireGuard:
             return False, self.reason()
         if not self._exists(name):
             return False, "No such configuration: " + name
+        folder = self._selected.get(name)
+        target = (folder / (name + ".conf")) if folder is not None else self.path(name)
         if os.name == "nt":
             code, output = _run([wireguard_exe(), "/uninstalltunnelservice", name],
                                 timeout=40)
             if code != 0 and "not installed" not in (output or "").lower():
                 return False, output or ("Windows refused to remove the tunnel service "
                                          "for " + name + ".")
+            self._forget_selected(name)
             return True, "Tunnel " + name + " is down."
-        code, output = _run(["wg-quick", "down", name], timeout=40)
+        code, output = _run(["wg-quick", "down", str(target)], timeout=40)
+        self._forget_selected(name)
         return code == 0, output or ("Tunnel " + name + " is down.")
 
     # -- import -------------------------------------------------------------

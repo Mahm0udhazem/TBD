@@ -544,6 +544,24 @@ Item {
                                          && tunnelRow.modelData.peers_available === true
                             }
                             Button {
+                                visible: (tunnelRow.modelData.endpoints || []).length > 1
+                                text: bridge.strings.vpn_switch
+                                onClicked: bridge.vpnSwitch(tunnelRow.modelData.name)
+                                ToolTip.visible: hovered
+                                ToolTip.text: bridge.strings.vpn_switch_hint
+                                background: Rectangle {
+                                    radius: 6
+                                    color: Theme.surface
+                                    border.color: Theme.border
+                                }
+                                contentItem: Label {
+                                    text: parent.text
+                                    color: Theme.text
+                                    font.pixelSize: Theme.fontSmall
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+                            Button {
                                 text: tunnelRow.modelData.active ? bridge.strings.vpn_down
                                                                  : bridge.strings.vpn_up
                                 onClicked: tunnelRow.modelData.active
@@ -621,6 +639,36 @@ Item {
                     color: Theme.amber
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label {
+                        Layout.fillWidth: true
+                        text: (bridge.vpn.ip_check || {}).enabled === true
+                              ? bridge.strings.vpn_public_ip
+                              : ((bridge.vpn.tunnels || []).length
+                                 ? bridge.strings.vpn_ip_off : "")
+                        color: Theme.muted
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        visible: (bridge.vpn.ip_check || {}).enabled === true
+                        text: bridge.strings.vpn_check
+                        onClicked: bridge.vpnPublicIp()
+                        background: Rectangle {
+                            radius: 6
+                            color: Theme.surface
+                            border.color: Theme.border
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true

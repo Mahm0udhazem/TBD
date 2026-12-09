@@ -644,6 +644,24 @@ class HostActions:
         self._log("VPN", f"{name}: {'down' if ok else 'refused'} from a paired phone")
         return ok, message, None
 
+    def vpn_switch(self, name: str, to: str = "") -> tuple:
+        """Move a tunnel to another server its profile lists."""
+        if self.vpn_client is None:
+            return False, "Tunnel control is not available here.", None
+        ok, message = self.vpn_client.switch(str(name or ""), to=str(to or ""))
+        self._log("VPN", f"{name}: switch to {to or 'the next server'} "
+                         f"{'done' if ok else 'refused'} from a paired phone")
+        return ok, message, None
+
+    def vpn_ip(self) -> tuple:
+        """Read the public IP, if the user turned that check on."""
+        if self.vpn_client is None:
+            return False, "Tunnel control is not available here.", None
+        ok, message = self.vpn_client.public_ip()
+        self._log("VPN", "public IP " + ("read" if ok else "not read")
+                         + " from a paired phone")
+        return ok, message, None
+
     def vpn_killswitch(self, on) -> tuple:
         """Arm or disarm the kill switch. Arming needs a tunnel that is up."""
         if self.vpn_client is None:

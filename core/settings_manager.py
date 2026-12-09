@@ -86,6 +86,10 @@ DEFAULT_SETTINGS = {
         "openvpn_dir": "",
         "openvpn_binary": "",
         "killswitch_on_connect": False,
+        # Off by default: an empty URL means TBD never asks anyone what its
+        # public address is. Point it at an address that answers with the
+        # caller's IP, on your own host if you prefer.
+        "ip_check_url": "",
     },
 }
 

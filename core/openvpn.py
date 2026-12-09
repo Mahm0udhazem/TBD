@@ -114,6 +114,32 @@ def parse_profile(text: str) -> dict:
     return profile
 
 
+def select_remote(text: str, host: str, port: str = "") -> str:
+    """A copy of a profile that keeps only the remote lines for one server.
+
+    Everything else is left exactly as it was, because the ca, cert and key
+    paths are resolved next to the profile. The remotes that are not wanted are
+    commented out rather than deleted, so the file still reads as the original.
+    """
+    out = []
+    kept = False
+    for raw in (text or "").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        parts = line.split()
+        if parts and parts[0].lower() == "remote" and len(parts) >= 2:
+            matches = parts[1] == host and (not port or (len(parts) > 2 and parts[2] == port))
+            if matches:
+                kept = True
+                out.append(raw)
+            else:
+                out.append("# " + raw)
+            continue
+        out.append(raw)
+    if not kept:
+        raise ValueError("This profile has no remote that reaches " + str(host) + ".")
+    return "\n".join(out) + "\n"
+
+
 def profile_is_complete(profile: dict, directory: Path = None) -> tuple:
     """True when the profile can be used as it sits on disk."""
     if profile.get("error"):
@@ -196,6 +222,9 @@ class OpenVPN:
         # Handles for the processes this object started, so a stopped tunnel is
         # waited for instead of left as a zombie.
         self._children = {}
+        # A profile with more than one remote is switched by starting OpenVPN
+        # on a copy that names only the chosen server, kept until it goes down.
+        self._selected = {}
 
     # -- capability ---------------------------------------------------------
     def binary(self) -> str:
@@ -231,11 +260,63 @@ class OpenVPN:
         found = []
         try:
             for item in sorted(self.config_dir.iterdir()):
+                if item.name.startswith("."):
+                    continue
                 if item.is_file() and item.suffix.lower() in SUFFIXES:
                     found.append(item.stem)
         except OSError:
             return []
         return found
+
+    def servers(self, name: str) -> list:
+        """Every server this profile can exit from, in the order they appear."""
+        profile = self.profile(name)
+        rows = []
+        for item in profile.get("remotes") or []:
+            host = str(item.get("host") or "")
+            if not host:
+                continue
+            port = str(item.get("port") or "")
+            rows.append({"host": host, "port": port,
+                         "proto": str(item.get("proto") or ""),
+                         "label": host + (":" + port if port else "")})
+        return rows
+
+    def selected_path(self, name: str, server: str = "") -> tuple:
+        """(the profile file to start OpenVPN with, error)."""
+        name = _clean(name)
+        path = self.path(name)
+        if path is None:
+            return None, "No such profile: " + name
+        if not server:
+            return path, ""
+        rows = self.servers(name)
+        match = [row for row in rows if server in (row["host"], row["label"])]
+        if not match:
+            listed = ", ".join(row["label"] for row in rows) or "nothing"
+            return None, ("This profile has no server called " + server
+                          + ". It lists: " + listed + ".")
+        if len(rows) == 1:
+            return path, ""
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            selected = select_remote(text, match[0]["host"], match[0]["port"])
+            chosen = Path(path).with_name(".tbd-" + name + Path(path).suffix)
+            chosen.write_text(selected, encoding="utf-8")
+        except OSError as exc:
+            return None, "Could not prepare the selected server: " + str(exc)
+        except ValueError as exc:
+            return None, str(exc)
+        self._selected[name] = chosen
+        return chosen, ""
+
+    def _forget_selected(self, name: str) -> None:
+        chosen = self._selected.pop(name, None)
+        if chosen is not None:
+            try:
+                Path(chosen).unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def path(self, name: str) -> Path:
         name = _clean(name)
@@ -382,11 +463,11 @@ class OpenVPN:
         }
 
     # -- lifecycle ----------------------------------------------------------
-    def up(self, name: str, timeout: float = None) -> tuple:
+    def up(self, name: str, timeout: float = None, server: str = "") -> tuple:
         name = _clean(name)
-        path = self.path(name)
+        path, error = self.selected_path(name, server)
         if path is None:
-            return False, "No such profile: " + name
+            return False, error
         if not self.supported():
             return False, self.reason()
         current = self.status(name)
@@ -468,9 +549,11 @@ class OpenVPN:
         if not self._alive(name, pid):
             self._children.pop(name, None)
             Path(self.pid_path(name)).unlink(missing_ok=True)
+            self._forget_selected(name)
             return True, "Tunnel " + name + " is already down."
         stopped = self._stop(name, pid=pid, timeout=timeout)
         if stopped:
+            self._forget_selected(name)
             return True, "Tunnel " + name + " is down."
         return False, ("OpenVPN did not exit after "
                        + str(int(timeout)) + " s and was killed. "

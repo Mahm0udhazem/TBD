@@ -10,6 +10,7 @@
     tbd canary plant|clean
     tbd feed sync|status
     tbd vpn list|up|down|import|remove
+    tbd vpn servers NAME | switch NAME [--server HOST] | ip
     tbd vpn killswitch on|off|status
     tbd doctor                      check this host before trusting it
     tbd bench                       measure idle cost and scan speed
@@ -723,7 +724,7 @@ def cmd_vpn(args) -> int:
         if not name:
             print("Give the tunnel name: tbd vpn up wg0", file=sys.stderr)
             return 2
-        ok, message = client.up(name)
+        ok, message = client.up(name, server=(getattr(args, "server", "") or "").strip())
         print(message)
         return 0 if ok else 1
 
@@ -732,6 +733,35 @@ def cmd_vpn(args) -> int:
             print("Give the tunnel name: tbd vpn down wg0", file=sys.stderr)
             return 2
         ok, message = client.down(name)
+        print(message)
+        return 0 if ok else 1
+
+    if action == "servers":
+        if not name:
+            print("Give the tunnel name: tbd vpn servers wg0", file=sys.stderr)
+            return 2
+        ok, message, rows = client.servers(name)
+        if not ok:
+            print(message, file=sys.stderr)
+            return 1
+        if not rows:
+            print("That profile lists no server address, so there is nothing to choose.")
+            return 1
+        for row in rows:
+            suffix = ("  " + row["proto"]) if row.get("proto") else ""
+            print("  " + row["label"] + suffix)
+        return 0
+
+    if action == "switch":
+        if not name:
+            print("Give the tunnel name: tbd vpn switch wg0", file=sys.stderr)
+            return 2
+        ok, message = client.switch(name, to=(getattr(args, "server", "") or "").strip())
+        print(message)
+        return 0 if ok else 1
+
+    if action == "ip":
+        ok, message = client.public_ip()
         print(message)
         return 0 if ok else 1
 
@@ -1246,6 +1276,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "for killswitch")
     vpn.add_argument("--kind", default="auto", choices=["auto", "wireguard", "openvpn"],
                      help="what the imported file is (default: read it)")
+    vpn.add_argument("--server", default="",
+                     help="which of the servers the profile lists to use")
     vpn.add_argument("--tunnel", default="",
                      help="which running tunnel the kill switch allows")
     vpn.add_argument("--user", default="", help="username for an OpenVPN profile")

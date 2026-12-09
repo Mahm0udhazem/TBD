@@ -747,6 +747,17 @@ class Bridge(QObject):
         self.refreshVpn()
 
     @Slot(str)
+    def vpnSwitch(self, name):
+        ok, message = self.vpn_client.switch(name)
+        self.toast("OK" if ok else "ERROR", message)
+        self.refreshVpn()
+
+    @Slot()
+    def vpnPublicIp(self):
+        ok, message = self.vpn_client.public_ip()
+        self.toast("OK" if ok else "ERROR", message)
+
+    @Slot(str)
     def vpnImport(self, path):
         ok, message, _name = self.vpn_client.import_config(path)
         self.toast("OK" if ok else "ERROR", message)

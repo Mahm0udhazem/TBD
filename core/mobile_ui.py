@@ -732,12 +732,25 @@ APP_JS = """(function () {
             act(tunnel.active ? '/api/vpn/down' : '/api/vpn/up', {name: tunnel.name},
                 vpnMsg, refresh);
           }, 'small');
+          var endpoints = tunnel.endpoints || [];
+          var buttons = [flip];
+          if (endpoints.length > 1) {
+            buttons.unshift(button('Next server', function () {
+              act('/api/vpn/switch', {name: tunnel.name}, vpnMsg, refresh);
+            }, 'small'));
+          }
           var note = (tunnel.kind || '') + ' \u00b7 '
             + (tunnel.active ? 'connected' : 'stopped');
           if (tunnel.interface && tunnel.interface !== tunnel.name) {
             note += ' \u00b7 ' + tunnel.interface;
           }
-          vpnCard.appendChild(itemLine(tunnel.name, note, [flip]));
+          var exit = '';
+          (tunnel.peers || []).forEach(function (peer) {
+            if (!exit && peer.endpoint) { exit = peer.endpoint; }
+          });
+          if (tunnel.active && exit) { note += ' \u00b7 ' + exit; }
+          else if (endpoints.length > 1) { note += ' \u00b7 ' + endpoints.length + ' servers'; }
+          vpnCard.appendChild(itemLine(tunnel.name, note, buttons));
         });
         var killswitch = data.killswitch || {};
         if (killswitch.available) {
@@ -751,6 +764,20 @@ APP_JS = """(function () {
               + (killswitch.interface ? ' \u00b7 ' + killswitch.interface : ''), [flipKs]));
           vpnCard.appendChild(hint('While it is armed this host may only talk to the tunnel. '
             + 'If the tunnel drops, everything else stays blocked until you turn it off.'));
+        }
+        var ipCheck = data.ip_check || {};
+        if (ipCheck.enabled) {
+          var checkIp = button('Check', function () {
+            post('/api/vpn/ip', {}).then(function (result) {
+              var body = result.data || {};
+              message(vpnMsg, result.ok, body.message || '');
+            });
+          }, 'small');
+          vpnCard.appendChild(itemLine('Public IP',
+            'asked of ' + ipCheck.url, [checkIp]));
+        } else if (tunnels.length) {
+          vpnCard.appendChild(hint('The public IP check is off. Set vpn.ip_check_url '
+            + 'to an address that answers with the caller\u2019s IP to turn it on.'));
         }
         var dns = data.dns || [];
         if (dns.length) {

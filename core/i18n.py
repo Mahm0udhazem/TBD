@@ -157,6 +157,11 @@ STRINGS = {
         "vpn_killswitch_hint": "Blocks everything except the tunnel. If the tunnel drops, traffic stays blocked until you turn it off.",
         "vpn_needs_root": "Restart TBD as administrator to change the kill switch.",
         "vpn_dns": "DNS through the tunnel",
+        "vpn_switch": "Change server",
+        "vpn_switch_hint": "Moves the tunnel to another server this profile lists. The kill switch holds while it switches, so traffic stays blocked for the seconds it takes.",
+        "vpn_public_ip": "Public IP",
+        "vpn_check": "Check",
+        "vpn_ip_off": "The public IP check is off. Set vpn.ip_check_url to an address that answers with the caller's IP to turn it on.",
         "vpn_driver_hint": "Install the driver for the profile you have (the WireGuard tools, or the OpenVPN program), then connect.",
 
         # Brute-force guard
@@ -454,6 +459,11 @@ STRINGS = {
         "vpn_killswitch_hint": "بيحجب كل حاجة إلا النفق. لو النفق وقع، باقي الاتصال يفضل محجوب لحد ما تقفله.",
         "vpn_needs_root": "شغّل TBD كمسؤول عشان تغيّر قاطع الاتصال.",
         "vpn_dns": "DNS عبر النفق",
+        "vpn_switch": "غيّر السيرفر",
+        "vpn_switch_hint": "بينقل النفق لسيرفر تاني من اللي في الملف. الكيل سويتش يفضل شغال وقت التغيير، فالترافيك يفضل محجوب الكام ثانية اللي بياخدهم.",
+        "vpn_public_ip": "الـIP العام",
+        "vpn_check": "اتأكد",
+        "vpn_ip_off": "فحص الـIP العام مقفول. حدّد vpn.ip_check_url لعنوان بيرجّع IP اللي بيسأل عشان تشغّله.",
         "vpn_driver_hint": "ثبّت البرنامج اللي محتاجه ملفك (أدوات WireGuard أو برنامج OpenVPN) وبعدها اتصل.",
 
         # Brute-force

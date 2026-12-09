@@ -159,6 +159,71 @@ everything. On Windows the rules are also visible and removable in Windows
 Defender Firewall under the `TBD Kill Switch` group; restoring the firewall's
 default settings also clears them.
 
+## Changing which server you exit from
+
+A profile that lists more than one server can be switched between them. For a
+WireGuard profile that means more than one `[Peer]` with an `Endpoint`; for an
+OpenVPN profile, more than one `remote` line. TBD lists what it found and
+nothing else: it cannot invent a server, and it does not ship a list of its own.
+
+```
+tbd vpn servers wg0                  every server the profile lists
+tbd vpn switch wg0                   the next one in that list
+tbd vpn switch wg0 --server backup.example.com
+tbd vpn up wg0 --server backup.example.com
+```
+
+The desktop card and the phone have the same action as **Change server**. With
+the tunnel up, the card shows the exit it is actually using.
+
+How a switch works, and what it costs:
+
+- The kill switch is held across the change. If it was already armed it stays
+  armed; if it was off, TBD arms it for the switch and turns it off again
+  afterwards, because the seconds between the old tunnel going down and the new
+  one coming up are exactly when traffic would leave unencrypted.
+- If the new server does not come up, the previous one is put back. If that
+  fails as well, this host stays blocked rather than falling open, and the
+  message says so. Falling open is the one outcome worse than not switching.
+- The tunnel is down for the length of the change, and the message reports the
+  measured time, not "instant". Expect a few seconds, and expect that traffic
+  stops during them.
+- The chosen peer is written to a private copy of the profile that only the
+  owner can read (`wg-quick` takes the interface name from the file name, so
+  the copy has to keep it), and that copy is removed when the tunnel goes down.
+  For OpenVPN the copy sits next to the profile and the other `remote` lines
+  are commented out, so the `ca`, `cert` and `key` paths still resolve.
+
+Two servers on the same provider can hand back the same public address. TBD
+reports the exit server it is using and, if the IP check is on, the address it
+saw; it does not claim the address changed when it did not.
+
+## The public IP
+
+Off by default. With no address configured TBD never asks anyone what its
+public address is, and the card shows the exit server only.
+
+Set `vpn.ip_check_url` to an address that answers with the caller's IP and the
+card gains a **Public IP** row with a **Check** button:
+
+```
+tbd vpn ip
+```
+
+One request, only when asked for, never on a timer. The answer is read as an
+IPv4 or IPv6 address and anything else is reported as an answer TBD could not
+read. Point it at a host you control if you would rather not tell a third party
+that you are checking.
+
+## A proxy route
+
+Not in this release. An http or socks proxy route is OpenVPN-only (WireGuard
+speaks UDP and has no proxy support at all) and comes later if it is wanted.
+TBD does not do address spoofing or rotation to get around a service's limits
+or bans, and nothing here is built for that: switching servers changes which of
+your own servers you exit from, which is a different thing from hiding who you
+are.
+
 ## DNS
 
 The DNS servers named in the profile are reported wherever the tunnel is shown,
@@ -191,6 +256,10 @@ Not verified here, and not claimed:
 
 - A real connection to a real WireGuard or OpenVPN server. There is no server
   and no network in the test environment.
+- A real switch between two live servers. The selection, the private copy, the
+  restore path and the kill switch hold are all covered by tests against fake
+  backends, and the time the tunnel is down is measured and reported, but no
+  test here dials two real servers in turn.
 - Anything on Windows or macOS beyond the generated command lines. The WireGuard
   tunnel service, the OpenVPN binary path and the Windows firewall group are
   covered by tests on their commands only, not executed on those platforms in

@@ -537,6 +537,14 @@ class FakeVpn:
         self.calls.append(("down", name))
         return True, "Tunnel " + name + " is down."
 
+    def switch(self, name, to=""):
+        self.calls.append(("switch", name, to))
+        return True, "Tunnel " + name + " now exits from " + (to or "the next server") + "."
+
+    def public_ip(self):
+        self.calls.append(("ip",))
+        return True, "198.51.100.7"
+
     def killswitch_set(self, on, tunnel=""):
         self.calls.append(("killswitch", on, tunnel))
         return True, "Kill switch " + ("armed." if on else "off.")
@@ -638,3 +646,291 @@ def _fake_binary(tmp_path: Path) -> Path:
 def _install(openvpn: OpenVPN, tmp_path: Path, name: str, text: str):
     openvpn.config_dir.mkdir(parents=True, exist_ok=True)
     (openvpn.config_dir / (name + ".ovpn")).write_text(text, encoding="utf-8")
+
+
+# ------------------------------------------------------ choosing a server ---
+
+TWO_PEER_PROFILE = WIREGUARD_PROFILE + """
+[Peer]
+PublicKey = c2Vjb25kLXB1YmxpYy1rZXktZm9yLXRlc3RzLW9ubHktbm90LXJlYWw=
+Endpoint = backup.example.com:51821
+AllowedIPs = 0.0.0.0/0
+"""
+
+
+def test_a_profile_lists_every_server_it_can_exit_from(tmp_path):
+    config_dir = tmp_path / "wg"
+    config_dir.mkdir()
+    (config_dir / "wg0.conf").write_text(TWO_PEER_PROFILE)
+    rows = WireGuard(config_dir).servers("wg0")
+    assert [row["label"] for row in rows] == ["vpn.example.com:51820",
+                                             "backup.example.com:51821"]
+
+
+def test_selecting_a_peer_keeps_the_interface_and_one_peer():
+    from core.wireguard import select_peer
+
+    text = select_peer(TWO_PEER_PROFILE, "backup.example.com", "51821")
+    assert "backup.example.com:51821" in text
+    assert "vpn.example.com" not in text
+    assert text.count("[Peer]") == 1
+    assert "PrivateKey" in text and "DNS = 10.66.0.1, 1.1.1.1" in text
+
+
+def test_selecting_a_peer_that_is_not_listed_is_refused():
+    from core.wireguard import select_peer
+
+    with pytest.raises(ValueError):
+        select_peer(TWO_PEER_PROFILE, "nowhere.example.com")
+
+
+def test_wireguard_up_hands_wg_quick_a_private_copy_with_one_peer(tmp_path, monkeypatch):
+    config_dir = tmp_path / "wg"
+    config_dir.mkdir()
+    (config_dir / "wg0.conf").write_text(TWO_PEER_PROFILE)
+    seen = []
+
+    def fake_run(command, timeout=20):
+        seen.append(list(command))
+        return 0, ""
+
+    monkeypatch.setattr("core.wireguard._run", fake_run)
+    monkeypatch.setattr(WireGuard, "supported", lambda self: True)
+    monkeypatch.setattr(WireGuard, "reason", lambda self: "")
+    wg = WireGuard(config_dir)
+    ok, message = wg.up("wg0", server="backup.example.com")
+    assert ok, message
+    assert seen[-1][0] == "wg-quick" and seen[-1][1] == "up"
+    chosen = Path(seen[-1][2])
+    assert chosen.name == "wg0.conf"
+    assert chosen != config_dir / "wg0.conf"
+    body = chosen.read_text()
+    assert "backup.example.com:51821" in body and "vpn.example.com" not in body
+    assert stat.S_IMODE(chosen.stat().st_mode) & 0o077 == 0
+    wg.down("wg0")
+    assert not chosen.exists()
+
+
+def test_openvpn_lists_its_remotes(tmp_path):
+    config_dir = tmp_path / "ovpn"
+    config_dir.mkdir()
+    text = OPENVPN_PROFILE.replace(
+        "remote vpn.office.example 1194",
+        "remote vpn.office.example 1194\nremote backup.office.example 1195")
+    (config_dir / "office.ovpn").write_text(text)
+    rows = OpenVPN(config_dir, binary="/bin/true").servers("office")
+    assert [row["label"] for row in rows] == ["vpn.office.example:1194",
+                                             "backup.office.example:1195"]
+
+
+def test_selecting_a_remote_comments_the_others_out():
+    from core.openvpn import select_remote
+
+    text = select_remote("client\nremote a.example 1194\nremote b.example 1195\n",
+                         "b.example", "1195")
+    assert "\nremote b.example 1195" in text
+    assert "# remote a.example 1194" in text
+
+
+class SwitchBackend:
+    """One transport that answers with whatever the test scripted."""
+
+    def __init__(self, directory: Path, servers: list, fail=(), active=""):
+        self.directory = Path(directory)
+        self._servers = servers
+        self.fail = set(fail)
+        self.up_calls = []
+        self.down_calls = []
+        self.active_server = active
+
+    def path(self, name):
+        return self.directory / (name + ".conf")
+
+    def snapshot(self):
+        if not self.active_server:
+            return {"supported": True, "reason": "", "tunnels": []}
+        return {"supported": True, "reason": "", "tunnels": [
+            {"name": "wg0", "kind": "wireguard", "active": True, "interface": "wg0",
+             "peers": [{"endpoint": self.active_server}], "endpoints": [], "dns": [],
+             "error": "", "detail": "", "peers_available": True}]}
+
+    def servers(self, name):
+        return [dict(row) for row in self._servers]
+
+    def up(self, name, server=""):
+        self.up_calls.append(server)
+        if server in self.fail:
+            return False, "Nothing answered at " + str(server) + "."
+        self.active_server = server
+        return True, "Tunnel " + name + " is up."
+
+    def down(self, name):
+        self.down_calls.append(name)
+        self.active_server = ""
+        return True, "Tunnel " + name + " is down."
+
+
+class ScriptedKillSwitch:
+    def __init__(self, armed=False, available=True):
+        self.armed = armed
+        self._available = available
+        self.calls = []
+
+    def available(self):
+        return self._available
+
+    def status(self):
+        return {"available": self._available, "armed": self.armed,
+                "tunnel": "wg0" if self.armed else "", "interface": "wg0",
+                "detail": "OUTPUT jumps to TBD-KILL.", "can_edit": True}
+
+    def enable(self, tunnel):
+        self.calls.append("enable")
+        self.armed = True
+        return True, "Kill switch armed.", []
+
+    def disable(self):
+        self.calls.append("disable")
+        self.armed = False
+        return True, "Kill switch off.", []
+
+
+TWO_SERVERS = [
+    {"host": "a.example", "port": "51820", "proto": "udp", "label": "a.example:51820"},
+    {"host": "b.example", "port": "51820", "proto": "udp", "label": "b.example:51820"},
+]
+
+
+def _switch_client(tmp_path, servers=None, fail=(), armed=False, available=True,
+                   active=""):
+    config_dir = tmp_path / "wg"
+    config_dir.mkdir(exist_ok=True)
+    (config_dir / "wg0.conf").write_text(WIREGUARD_PROFILE)
+    backend = SwitchBackend(config_dir, servers or TWO_SERVERS, fail=fail, active=active)
+    killswitch = ScriptedKillSwitch(armed=armed, available=available)
+    client = VPNClient({"vpn": {}}, wireguard=backend, openvpn=SwitchBackend(
+        tmp_path / "ovpn", []), killswitch=killswitch)
+    return client, backend, killswitch
+
+
+def test_switching_moves_to_the_next_server_and_reports_the_gap(tmp_path):
+    client, backend, killswitch = _switch_client(tmp_path, armed=True,
+                                                 active="a.example:51820")
+    ok, message = client.switch("wg0")
+    assert ok, message
+    assert backend.up_calls[-1] == "b.example:51820"
+    assert "b.example:51820" in message
+    assert "was down for" in message
+    # It was already armed, so the switch leaves it armed.
+    assert killswitch.armed is True
+
+
+def test_a_switch_holds_the_kill_switch_and_puts_it_back(tmp_path):
+    client, backend, killswitch = _switch_client(tmp_path, armed=False,
+                                                 active="a.example:51820")
+    ok, message = client.switch("wg0")
+    assert ok, message
+    assert "enable" in killswitch.calls and "disable" in killswitch.calls
+    assert killswitch.armed is False
+    assert "armed for the switch" in message
+
+
+def test_a_switch_to_a_dead_server_puts_the_previous_one_back(tmp_path):
+    client, backend, killswitch = _switch_client(tmp_path, fail={"b.example:51820"},
+                                                 active="a.example:51820")
+    ok, message = client.switch("wg0")
+    assert not ok
+    assert backend.up_calls == ["b.example:51820", "a.example:51820"]
+    assert "previous server was put back" in message
+
+
+def test_a_switch_to_a_named_server_is_honoured(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=True,
+                                                  active="a.example:51820")
+    ok, message = client.switch("wg0", to="b.example")
+    assert ok, message
+    assert backend.up_calls[-1] == "b.example:51820"
+
+
+def test_a_switch_that_names_no_such_server_is_refused(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=True)
+    ok, message = client.switch("wg0", to="nowhere.example")
+    assert not ok
+    assert "It lists: a.example:51820, b.example:51820" in message
+    assert backend.up_calls == []
+
+
+def test_switching_a_stopped_tunnel_starts_the_first_server(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, armed=False)
+    ok, message = client.switch("wg0")
+    assert ok, message
+    assert backend.up_calls == ["a.example:51820"]
+
+
+def test_a_profile_with_one_server_has_nothing_to_switch_to(tmp_path):
+    client, backend, _killswitch = _switch_client(tmp_path, servers=TWO_SERVERS[:1])
+    ok, message = client.switch("wg0")
+    assert not ok
+    assert "one server" in message
+    assert backend.up_calls == []
+
+
+# ------------------------------------------------------- the public IP ------
+
+class _FakeAnswer:
+    def __init__(self, body):
+        self.body = body.encode("utf-8")
+
+    def read(self, size=None):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_the_public_ip_check_is_off_until_it_is_given_an_address():
+    client = VPNClient({"vpn": {}})
+    ok, message = client.public_ip()
+    assert not ok
+    assert "vpn.ip_check_url" in message
+    assert client.snapshot()["ip_check"] == {"url": "", "enabled": False}
+
+
+def test_the_public_ip_check_reads_the_address_it_is_answered_with(monkeypatch):
+    asked = []
+
+    def fake_urlopen(request, timeout=0):
+        asked.append((request.full_url, timeout))
+        return _FakeAnswer('{"ip": "198.51.100.7"}\n')
+
+    monkeypatch.setattr("core.vpn.urllib.request.urlopen", fake_urlopen)
+    client = VPNClient({"vpn": {"ip_check_url": "https://ip.example/echo"}})
+    ok, message = client.public_ip()
+    assert ok, message
+    assert message == "198.51.100.7"
+    assert asked and asked[0][0] == "https://ip.example/echo"
+    assert client.snapshot()["ip_check"]["enabled"] is True
+
+
+def test_an_answer_without_an_address_is_reported_as_such(monkeypatch):
+    monkeypatch.setattr("core.vpn.urllib.request.urlopen",
+                        lambda request, timeout=0: _FakeAnswer("no address here"))
+    client = VPNClient({"vpn": {"ip_check_url": "https://ip.example/echo"}})
+    ok, message = client.public_ip()
+    assert not ok
+    assert "without an IP" in message
+
+
+def test_the_phone_can_switch_servers_and_ask_for_the_ip(phone):
+    headers = _pair(phone)
+    status, payload = _request(phone, "POST", "/api/vpn/switch",
+                               {"name": "wg0", "to": "b.example"}, headers)
+    assert status == 200, payload
+    assert phone.fake_vpn.calls[-1] == ("switch", "wg0", "b.example")
+
+    status, payload = _request(phone, "POST", "/api/vpn/ip", {}, headers)
+    assert status == 200, payload
+    assert phone.fake_vpn.calls[-1] == ("ip",)

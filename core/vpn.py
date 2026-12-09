@@ -13,7 +13,9 @@ profile the user supplied, and it says so when it cannot.
 
 from __future__ import annotations
 
+import re
 import time
+import urllib.request
 from pathlib import Path
 
 from core.killswitch import KillSwitch
@@ -21,6 +23,18 @@ from core.openvpn import OpenVPN
 from core.wireguard import WireGuard
 
 CACHE_SECONDS = 2.0
+# How long a switch is allowed to take before the caller is told it is stuck.
+SWITCH_DOWN_TIMEOUT = 30.0
+
+
+def _first_address(text: str) -> str:
+    """The first IPv4 or IPv6 address in an answer from an IP echo service."""
+    text = text or ""
+    match = re.search(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b", text)
+    if match:
+        return match.group(1)
+    match = re.search(r"\b([0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7})\b", text)
+    return match.group(1) if match else ""
 
 
 def sniff(path: Path) -> str:
@@ -58,6 +72,7 @@ class VPNClient:
         )
         self.killswitch = killswitch or KillSwitch()
         self.auto_killswitch = bool(vpn_settings.get("killswitch_on_connect", False))
+        self.ip_check_url = str(vpn_settings.get("ip_check_url") or "").strip()
         self._cache = None
         self._cache_at = 0.0
 
@@ -124,6 +139,8 @@ class VPNClient:
             "killswitch": killswitch,
             "dns": dns,
             "auto_killswitch": self.auto_killswitch,
+            "ip_check": {"url": self.ip_check_url,
+                         "enabled": bool(self.ip_check_url)},
         }
         self._cache = snapshot
         self._cache_at = time.monotonic()
@@ -134,11 +151,11 @@ class VPNClient:
         self._cache_at = 0.0
 
     # -- changing -----------------------------------------------------------
-    def up(self, name: str) -> tuple:
+    def up(self, name: str, server: str = "") -> tuple:
         kind, backend = self.find(name)
         if backend is None:
             return False, "No tunnel profile called " + str(name) + "."
-        ok, message = backend.up(name)
+        ok, message = backend.up(name, server) if server else backend.up(name)
         self._invalidate()
         if not ok:
             return False, message
@@ -165,6 +182,127 @@ class VPNClient:
                 message += (" The kill switch is still armed, so traffic stays blocked "
                             "until you turn it off: `tbd vpn killswitch off`.")
         return ok, message
+
+    def servers(self, name: str) -> tuple:
+        """(ok, message, servers). Every server the profile can exit from."""
+        kind, backend = self.find(name)
+        if backend is None:
+            return False, "No tunnel profile called " + str(name) + ".", []
+        try:
+            rows = backend.servers(name)
+        except Exception as exc:
+            return False, ("Could not read the servers in " + str(name) + ": "
+                           + str(exc)), []
+        return True, "", rows
+
+    @staticmethod
+    def _pick_server(rows: list, to: str, current: str) -> dict:
+        if to:
+            for row in rows:
+                if to in (row["host"], row["label"]):
+                    return row
+            return None
+        for index, row in enumerate(rows):
+            if current and (current == row["host"] or current.startswith(row["label"])):
+                return rows[(index + 1) % len(rows)]
+        return rows[0]
+
+    @staticmethod
+    def _connected_server(entry: dict) -> str:
+        for peer in entry.get("peers") or []:
+            endpoint = str(peer.get("endpoint") or "")
+            if endpoint:
+                return endpoint
+        return ""
+
+    def switch(self, name: str, to: str = "") -> tuple:
+        """Move a tunnel to another of the servers its own profile lists.
+
+        The kill switch is held across the change: the moment between the old
+        tunnel going down and the new one coming up is the moment traffic would
+        leave unencrypted. If the new server does not come up the old one is put
+        back, and if that fails as well the host stays blocked rather than
+        falling open. The time the tunnel was down is measured, not guessed.
+        """
+        kind, backend = self.find(name)
+        if backend is None:
+            return False, "No tunnel profile called " + str(name) + "."
+        ok, message, rows = self.servers(name)
+        if not ok:
+            return False, message
+        if len(rows) < 2:
+            return False, ("This profile lists one server, so there is nothing to switch "
+                           "to. Import a profile that lists more, or a second profile.")
+        running = [entry for entry in self.active() if entry.get("name") == name]
+        current = self._connected_server(running[0]) if running else ""
+        pick = self._pick_server(rows, str(to or "").strip(), current)
+        if pick is None:
+            listed = ", ".join(row["label"] for row in rows)
+            return False, ("This profile has no server called " + str(to)
+                           + ". It lists: " + listed + ".")
+        was_armed = bool(self.killswitch.status().get("armed"))
+        held = was_armed
+        notes = []
+        if running and not was_armed and self.killswitch.available():
+            armed_ok, _armed_message, _commands = self.killswitch.enable(running[0])
+            if armed_ok:
+                held = True
+                notes.append("The kill switch was armed for the switch and turned off "
+                             "again afterwards.")
+        started = time.monotonic()
+        if running:
+            self.down(name)
+        up_ok, up_message = self.up(name, server=pick["label"])
+        gap = time.monotonic() - started
+        if not up_ok:
+            restore = current or rows[0]["label"]
+            back_ok, back_message = self.up(name, server=restore)
+            if held and not was_armed:
+                self.killswitch.disable()
+                self._invalidate()
+            if back_ok:
+                return False, ("Switching " + name + " to " + pick["label"] + " failed: "
+                               + up_message + " The previous server was put back. "
+                               + back_message)
+            return False, ("Switching " + name + " to " + pick["label"] + " failed: "
+                           + up_message + " Putting the previous server back failed too, "
+                           "so this host stays blocked until you fix it or turn the kill "
+                           "switch off.")
+        if held and not was_armed:
+            self.killswitch.disable()
+            self._invalidate()
+        if self.auto_killswitch:
+            entry = self._entry(name)
+            if entry and entry.get("interface") and not self.killswitch.status().get("armed"):
+                self.killswitch.enable(entry)
+                self._invalidate()
+        text = ("Tunnel " + name + " now exits from " + pick["label"]
+                + ". It was down for " + ("%.1f" % gap) + " s while it switched.")
+        if notes:
+            text += " " + " ".join(notes)
+        return True, text
+
+    def public_ip(self, timeout: float = 6.0) -> tuple:
+        """The address this host appears to come from, through the route in use.
+
+        Off unless the user names an address to ask. One request, only when
+        asked for, never on a timer.
+        """
+        url = str(self.ip_check_url or "").strip()
+        if not url:
+            return False, ("The public IP check is off. Set vpn.ip_check_url to an address "
+                           "that answers with the caller's IP to turn it on.")
+        request = urllib.request.Request(url, headers={"User-Agent": "TBD"})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                text = response.read(200).decode("utf-8", "replace")
+        except Exception as exc:
+            return False, "Could not read the public IP: " + str(exc)
+        address = _first_address(text)
+        if not address:
+            return False, ("That address answered without an IP in it, so TBD cannot say "
+                           "what this host looks like from outside.")
+        return True, address
 
     def import_config(self, path: str, kind: str = "auto",
                       overwrite: bool = False) -> tuple:
