@@ -136,14 +136,16 @@ jobs:
           # Windows shows its own copy of the version in Apps & features. It
           # comes from the installer, not the app, so check it here: this is the
           # check that would have caught the installer labelled 2.0.0.
-          $regVersion = $null
-          foreach ($root in @('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
-            Get-ItemProperty $root -ErrorAction SilentlyContinue |
-              Where-Object { $_.DisplayName -eq 'TBD' } |
-              ForEach-Object { $regVersion = $_.DisplayVersion }
+          # Inno names the entry "<AppName> version <AppVersion>" unless told
+          # otherwise, so match on the prefix rather than on an exact name.
+          $entries = @()
+          foreach ($root in @('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+            $entries += Get-ItemProperty $root -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -like 'TBD*' }
           }
-          if (-not $regVersion) { throw "The installed app did not register itself in Apps & features." }
-          Write-Host "Apps & features says version $regVersion"
+          if (-not $entries) { throw "The installed app did not register itself in Apps & features." }
+          $regVersion = $entries[0].DisplayVersion
+          Write-Host "Apps & features lists '$($entries[0].DisplayName)' as version $regVersion"
           if ($regVersion -ne $expected) { throw "Apps & features says $regVersion and this build is $expected. The installer's version has gone stale." }
 
           $vf = Join-Path $env:TEMP 'tbd-version.txt'
