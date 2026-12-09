@@ -56,6 +56,12 @@ def _tar(entries: dict) -> bytes:
 
 def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
           key_path: Path, version: str = "") -> bytes:
+    # A bundle may carry only one of the four lists; the ones left out are
+    # empty files rather than a crash.
+    hashes = hashes or b""
+    patterns = patterns or b""
+    iocs = iocs or b""
+    rules = rules or b""
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -84,7 +90,12 @@ def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
     }
     manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode()
     key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-    signature = Ed25519PrivateKey.sign(key, manifest_bytes)
+    # key.sign(), not Ed25519PrivateKey.sign(key, ...): the unbound call returns
+    # None on this cryptography version, which made every bundle this script
+    # built crash before it was written.
+    signature = key.sign(manifest_bytes)
+    if not signature:
+        raise SystemExit("signing produced nothing; the private key is not usable")
     return _tar({
         "manifest.json": manifest_bytes,
         "manifest.sig": signature,
