@@ -335,8 +335,13 @@ def summary_line() -> str:
     version = state.get("version") or "unknown"
     age = state.get("age_days", -1)
     age_text = "built just now" if age == 0 else f"{age} day(s) old"
-    return (f"Signatures: bundle {version} ({age_text}), {counts.get('hashes', 0)} hash(es), "
+    line = (f"Signatures: bundle {version} ({age_text}), {counts.get('hashes', 0)} hash(es), "
             f"{counts.get('patterns', 0)} pattern(s), {counts.get('iocs', 0)} network IOC(s).")
+    # The bundle carries its own explanation when it has no network indicators,
+    # so nobody reads a zero as "nothing was known today".
+    if not counts.get("iocs") and state.get("note"):
+        line += f" {state['note']}"
+    return line
 
 
 def status() -> dict:
@@ -357,4 +362,5 @@ def status() -> dict:
         "counts": current_counts(),
         "previous": _previous_link().exists(),
         "key_pinned": bool(PUBLIC_KEY_B64),
+        "note": str(manifest.get("note", "") or ""),
     }

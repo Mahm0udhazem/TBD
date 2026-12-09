@@ -55,7 +55,7 @@ def _tar(entries: dict) -> bytes:
 
 
 def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
-          key_path: Path, version: str = "") -> bytes:
+          key_path: Path, version: str = "", note: str = "") -> bytes:
     # A bundle may carry only one of the four lists; the ones left out are
     # empty files rather than a crash.
     hashes = hashes or b""
@@ -88,6 +88,11 @@ def build(hashes: bytes, patterns: bytes, iocs: bytes, rules: bytes,
         },
         "payload_sha256": hashlib.sha256(payload).hexdigest(),
     }
+    # A bundle that carries no network indicators says so, inside the signed
+    # manifest, so an empty list is never mistaken for "there was nothing to
+    # block today".
+    if note:
+        manifest["note"] = str(note)
     manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode()
     key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
     # key.sign(), not Ed25519PrivateKey.sign(key, ...): the unbound call returns

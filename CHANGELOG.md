@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every six hours (first attempt after 90 seconds), verifies the signature,
   installs a newer one and records the outcome. A machine with no network keeps
   the bundle it already has and the failure is recorded rather than raised.
+- The daily bundle now fetches the blocklist before it builds, so a fresh CI
+  checkout is not silently empty of network indicators. When the blocklist
+  yields nothing, the bundle's signed manifest carries the reason and `tbd scan`
+  prints it beside the zero, so an empty IOC list never reads as "nothing was
+  known today".
 - The first signed bundle is published and a clean install picks it up with no
   configuration: bundle `2026.12.09`, 100 hashes and 40 rules, where the seed
   set it replaces had 1 hash and 5 rules. A bundle whose payload does not match

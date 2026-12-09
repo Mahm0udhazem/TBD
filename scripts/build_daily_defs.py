@@ -84,7 +84,7 @@ def private_key_path() -> Path:
 
 
 def build(hashes: list, patterns: list, iocs: list, rules: bytes, key_path: Path,
-          version: str, out: Path) -> dict:
+          version: str, out: Path, note: str = "") -> dict:
     import scripts.make_defs_bundle as maker
 
     blob = maker.build(
@@ -94,6 +94,7 @@ def build(hashes: list, patterns: list, iocs: list, rules: bytes, key_path: Path
         rules,
         key_path,
         version,
+        note,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(blob)
@@ -104,6 +105,7 @@ def build(hashes: list, patterns: list, iocs: list, rules: bytes, key_path: Path
         "patterns": len(patterns),
         "iocs": len(iocs),
         "rules": len([line for line in rules.decode("utf-8", "replace").splitlines() if line.strip()]),
+        "note": note,
     }
 
 
@@ -125,16 +127,24 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 1
 
+    iocs = cached_blocklist()
+    if iocs:
+        note = ""
+    else:
+        note = ("No network indicators in this bundle: the abuse.ch blocklist "
+                "needs an API key this build did not have, so only file hashes, "
+                "patterns and rules are covered.")
     rules_path = BASE / "assets" / "rules.yar"
     rules = rules_path.read_bytes() if rules_path.exists() else b""
     result = build(
         digests["sha256"],
         repository_patterns(),
-        cached_blocklist(),
+        iocs,
         rules,
         private_key_path(),
         args.version or time.strftime("%Y.%m.%d"),
         Path(args.out),
+        note,
     )
     print(json.dumps(result, indent=2))
     return 0
