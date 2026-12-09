@@ -333,6 +333,10 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     runs-on: ubuntu-latest
     steps:
+      # The release body is built from docs/release-notes.md in the repo, so the
+      # job needs the source tree. Without this checkout the notes file is
+      # missing and the job dies before it can publish anything.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -367,6 +371,16 @@ jobs:
           } > release-body.md
           cat release-body.md
 
+      - name: Zip the portable Windows folder
+        shell: bash
+        run: |
+          if [ -d artifacts/windows/TBD ]; then
+            (cd artifacts/windows && zip -qr "$GITHUB_WORKSPACE/TBD-portable-windows.zip" TBD)
+            ls -l TBD-portable-windows.zip
+          else
+            echo "No portable Windows folder in this run; the installer goes out alone."
+          fi
+
       - name: Refuse to publish without the Windows and Linux builds
         shell: bash
         run: |
@@ -386,9 +400,10 @@ jobs:
           name: TBD ${{ env.RELEASE_TAG }}
           body_path: release-body.md
           files: |
-            artifacts/windows/*
-            artifacts/linux/*
-            artifacts/macos/*
+            artifacts/windows/TBD_Setup.exe
+            TBD-portable-windows.zip
+            artifacts/linux/TBD-x86_64.AppImage
+            artifacts/macos/TBD.dmg
           # A macOS runner that never arrived is a queue problem. The step above
           # already refuses to publish without the two builds that matter, so a
           # missing dmg is reported rather than turned into a red release.
