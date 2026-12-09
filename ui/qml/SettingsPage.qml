@@ -24,6 +24,9 @@ Item {
     component Row: Rectangle {
         property string title: ""
         property string description: ""
+        // A third line for measured numbers, so a claim on this screen can be
+        // checked instead of taken on trust.
+        property string footnote: ""
         property bool divider: true
         default property alias content: inner.data
 
@@ -51,6 +54,14 @@ Item {
                     visible: parent.parent.parent.description !== ""
                     text: parent.parent.parent.description
                     color: Theme.muted
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: parent.parent.parent.footnote !== ""
+                    text: parent.parent.parent.footnote
+                    color: Theme.faint
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
@@ -169,6 +180,15 @@ ScrollView {
                         Toggle {
                             checked: page.cfg.use_signatures === true
                             onToggled: page.cfg.use_signatures = checked
+                        }
+                    }
+                    Row {
+                        title: bridge.strings.set_model
+                        description: bridge.strings.set_model_desc
+                        footnote: bridge.strings.set_model_numbers
+                        Toggle {
+                            checked: page.cfg.use_ml_model === true
+                            onToggled: page.cfg.use_ml_model = checked
                         }
                     }
                     Row {

@@ -15,7 +15,10 @@ hash match or a named family rule does that, exactly as before.
 
 ## Turning it on
 
-Settings, or `use_ml_model` in the settings file. It needs optional
+Settings, Detection, "Static model score": the switch carries the sentence
+above and the measured numbers next to it. Off on a new install, because it has
+never run against a real machine's files. The same switch is `use_ml_model` in
+the settings file. It needs optional
 dependencies that a base install does not carry:
 
 ```

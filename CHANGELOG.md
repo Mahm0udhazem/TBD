@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- The static model score has a control in the interface: Settings, Detection,
+  "Static model score", with one sentence saying what it does and what it
+  needs, and its measured numbers underneath. It is off on a new install,
+  because it has never run against a real machine's files.
+
+### Changed
+- `use_ml_model` now defaults to off. It was on, which contradicted the
+  documentation and switched on a classifier that needs optional dependencies
+  for people who never asked for it.
+
 ## [2.3.2] - 2026-12-09
 
 ### Added

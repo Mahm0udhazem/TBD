@@ -23,7 +23,7 @@ def test_fresh_install_turns_protection_on(fresh):
     settings = fresh.settings
     # Detection, the guard and the rule set are on out of the box.
     assert settings["use_signatures"] is True
-    assert settings["use_ml_model"] is True
+    assert settings["use_ml_model"] is False
     assert settings["auto_start"] is True
     assert settings["brute_force"]["enabled"] is True
     assert settings["feeds"]["enabled"] is True

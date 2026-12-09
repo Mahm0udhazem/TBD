@@ -40,11 +40,11 @@ DEFAULT_SETTINGS = {
     # the one file it already knows by hash, and the bundled set is local,
     # offline and cheap, so there is no cost to a user who never adds to it.
     "use_signatures": True,
-    # On by default. The score is context and nothing else: it cannot change a
-    # verdict and cannot quarantine, so there is nothing for a new user to be
-    # surprised by. It needs optional dependencies (numpy, LIEF); when they are
-    # missing the line simply does not appear.
-    "use_ml_model": True,
+    # Off by default. The score is context and nothing else, and it has never
+    # run against a real machine's files, so it is switched on by the person
+    # who wants it rather than by us. It needs optional dependencies (numpy,
+    # LIEF); when they are missing the setting does nothing and says why.
+    "use_ml_model": False,
     "sensitivity": "Normal",
     "lightweight": False,
     "poll_seconds": 1.0,
