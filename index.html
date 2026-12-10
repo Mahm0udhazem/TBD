@@ -498,7 +498,7 @@ select.inp{appearance:none;cursor:pointer}
       <li><b data-count="20.9" data-decimals="1" data-suffix=" MB">20.9 MB</b><span data-t="stat.rss">idle memory</span></li>
       <li><b data-count="0" data-decimals="1" data-suffix="%">0.0%</b><span data-t="stat.cpu">idle CPU</span></li>
       <li><b data-count="56.6" data-decimals="1" data-suffix=" MB/s">56.6 MB/s</b><span data-t="stat.scan">scan speed</span></li>
-      <li><b data-count="372">372</b><span data-t="stat.tests">tests in the suite</span></li>
+      <li><b data-count="392">392</b><span data-t="stat.tests">tests in the suite</span></li>
     </ul>
     <p class="hero-note" data-t="stat.note">Measured at commit cbef17c: tbd bench on one core, and the full suite passing.</p>
   </div>
@@ -509,7 +509,7 @@ select.inp{appearance:none;cursor:pointer}
   <div class="wrap">
     <header class="sec-head">
       <p class="eyebrow"><span class="dot"></span><span data-t="what.eyebrow">What it is</span></p>
-      <h2 data-t="what.title">Five shields, one process, zero network calls.</h2>
+      <h2 data-t="what.title">Nine checks, one process, zero network calls.</h2>
       <p class="sec-lede" data-t="what.lede">Every check below runs on the machine it protects. The desktop window and the headless service are the same engine, so a 512 MB VPS gets the same protection as a laptop without importing a line of Qt.</p>
     </header>
     <div class="cards" id="whatCards"></div>
@@ -653,10 +653,10 @@ const I18N = {
     "stat.cpu": "idle CPU",
     "stat.scan": "scan speed",
     "stat.tests": "tests in the suite",
-    "stat.note": "Measured at commit 13d8045: tbd bench on a single core, and 372 tests passing at that head, 2 skipped.",
+    "stat.note": "Bench measured at commit 13d8045 on a single core. Suite at commit c7ca1e4: 392 tests, 390 passing, 2 skipped.",
 
     "what.eyebrow": "What it is",
-    "what.title": "Five shields, one process, zero network calls.",
+    "what.title": "Nine checks, one process, zero network calls.",
     "what.lede": "Every check below runs on the machine it protects. The desktop window and the headless service are the same engine, so a 512 MB VPS gets the same protection as a laptop, without importing a line of Qt.",
     "what.footnote": "Detection only is the default. Nothing is killed or quarantined unless you turn that on.",
     "card.canary.t": "Ransomware canaries",
@@ -728,7 +728,7 @@ const I18N = {
     "how.fw": "Firewall backends",
     "how.fwBody": "Windows uses PowerShell NetSecurity, Linux uses iptables chains TBD-IN and TBD-OUT, macOS uses a pf anchor. Linux and macOS run a blocklist, so an allow rule would do nothing, and the interface says so instead of writing one.",
     "how.bench": "Numbers, not adjectives",
-    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit 13d8045: 20.9 MB RSS, 0.00% idle CPU, 56.6 MB/s, 0.9 ms per file, and 372 tests passing at the same head, 2 skipped. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
+    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit 13d8045: 20.9 MB RSS, 0.00% idle CPU, 56.6 MB/s, 0.9 ms per file. At commit c7ca1e4 the suite is 392 tests, 390 passing and 2 skipped. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
 
     "lim.eyebrow": "Limits",
     "lim.title": "What it will not do.",
@@ -778,10 +778,10 @@ const I18N = {
     "stat.cpu": "معالج وهو ساكت",
     "stat.scan": "سرعة الفحص",
     "stat.tests": "اختبار في السويت",
-    "stat.note": "القياس على الكوميت 13d8045: tbd bench على نواة واحدة، و372 اختبار بيعدّوا على نفس النسخة، و2 متخطيين.",
+    "stat.note": "البنش على الكوميت 13d8045 على نواة واحدة. والسويت عند الكوميت c7ca1e4: 392 اختبار، 390 بيعدّوا، 2 متخطيين.",
 
     "what.eyebrow": "إيه هو",
-    "what.title": "خمس دروع، عملية واحدة، وصفر اتصال بالنت.",
+    "what.title": "تسع فحوصات، عملية واحدة، وصفر اتصال بالنت.",
     "what.lede": "كل فحص تحت بيحصل على الجهاز نفسه اللي بيحميه. نفس المحرك بيشغّل النافذة والخدمة اللي من غير واجهة، فسيرفر بـ512 ميجا بياخد نفس الحماية اللي بياخدها اللابتوب، من غير سطر Qt واحد.",
     "what.footnote": "الافتراضي إنه يبلّغ بس. مفيش عملية بتتقتل ولا ملف بيتحجر إلا لما تطلب ده.",
     "card.canary.t": "مصائد الفدية",
@@ -853,7 +853,7 @@ const I18N = {
     "how.fw": "أنظمة الجدار المدعومة",
     "how.fwBody": "ويندوز بيستخدم PowerShell NetSecurity، لينكس بيستخدم iptables بسلسلتين TBD-IN وTBD-OUT، والماك بيستخدم pf anchor. لينكس وماك بيشتغلوا بقائمة حجب، فقاعدة السماح مش هتعمل حاجة، والواجهة بتقول كده بدل ما تكتبها.",
     "how.bench": "أرقام مش كلام",
-    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهي ساكتة عدّت 64 ميجا، أو المعالج عدّى 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت 13d8045: 20.9 ميجا، 0.00% معالج، 56.6 ميجا/ثانية، 0.9 مللي لكل ملف، و372 اختبار بيعدّوا على نفس النسخة، و2 متخطيين. شغّل <code>tbd bench</code> على الجهاز اللي يهمك: الرقم ده هو اللي بيفرق.",
+    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهي ساكتة عدّت 64 ميجا، أو المعالج عدّى 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت 13d8045: 20.9 ميجا، 0.00% معالج، 56.6 ميجا/ثانية، 0.9 مللي لكل ملف. وعند الكوميت c7ca1e4 السويت 392 اختبار، 390 بيعدّوا و2 متخطيين. شغّل <code>tbd bench</code> على الجهاز اللي يهمك: الرقم ده هو اللي بيفرق.",
 
     "lim.eyebrow": "الحدود",
     "lim.title": "الحاجات اللي مش هيعملها.",
@@ -1944,7 +1944,13 @@ const DEMO = (() => {
 
     let saved = null;
     try { saved = localStorage.getItem("tbd-lang"); } catch (err) {}
-    lang = saved || ((navigator.language || "en").toLowerCase().startsWith("ar") ? "ar" : "en");
+    let fromUrl = null;
+    try {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q && /^(ar|en)$/i.test(q.toLowerCase())) fromUrl = q.toLowerCase();
+    } catch (err) {}
+    if (fromUrl) { try { localStorage.setItem("tbd-lang", fromUrl); } catch (err) {} }
+    lang = fromUrl || saved || ((navigator.language || "en").toLowerCase().startsWith("ar") ? "ar" : "en");
 
     $("#langBtn").addEventListener("click", () => window.setLang(lang === "ar" ? "en" : "ar"));
     paint();
@@ -1956,4 +1962,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-             </html>
+            </html>
