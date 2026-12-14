@@ -76,9 +76,9 @@ code,pre{font-family:var(--mono)}
 .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;letter-spacing:.1em;
   color:var(--muted);margin:0 0 22px}
 html[dir="rtl"] .eyebrow{letter-spacing:0;text-transform:none;font-size:13px}
-.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(245,179,1,.12);
+.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:none;
   animation:pulse 2.6s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 9px rgba(245,179,1,0)}}
+@keyframes pulse{50%{box-shadow:none}}
 .hero h1{font-size:clamp(42px,7.2vw,92px);line-height:.98;letter-spacing:-.035em;font-weight:800;
   margin:0 0 24px;max-width:16ch;color:#f6f9ff}
 html[dir="rtl"] .hero h1{letter-spacing:0;line-height:1.15;font-size:clamp(34px,5.6vw,68px);max-width:20ch}
@@ -89,8 +89,8 @@ html[dir="rtl"] .hero h1{letter-spacing:0;line-height:1.15;font-size:clamp(34px,
   transition:transform .18s var(--ease),background .2s,border-color .2s,color .2s}
 html[dir="rtl"] .btn{font-family:"IBM Plex Sans Arabic",var(--font)}
 .btn:active{transform:scale(.98)}
-.btn-primary{background:var(--accent-fill);color:#0b0e14;box-shadow:0 10px 30px -12px rgba(245,179,1,.6)}
-.btn-primary:hover{background:#ffc21f;box-shadow:0 14px 40px -12px rgba(245,179,1,.75)}
+.btn-primary{background:var(--accent-fill);color:#0b0e14;box-shadow:none}
+.btn-primary:hover{background:#ffc21f;box-shadow:none}
 .btn-ghost{background:transparent;border-color:var(--border-strong);color:var(--text)}
 .btn-ghost:hover{background:var(--surface);border-color:#3b4a5f}
 .hero-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:0;padding:0;list-style:none;
@@ -130,7 +130,7 @@ html[dir="rtl"] .card h3{letter-spacing:0}
 /* ---------- demo ---------- */
 .section-demo{background:transparent}
 .demo-shell{border:1px solid var(--border-strong);border-radius:var(--radius-lg);overflow:hidden;
-  background:var(--surface);box-shadow:0 50px 120px -60px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02)}
+  background:var(--surface);box-shadow:0 0 0 1px rgba(255,255,255,.02)}
 .demo-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--border);
   background:var(--surface-alt)}
 .demo-dot{width:10px;height:10px;border-radius:50%;background:#2c3849}
@@ -1830,4 +1830,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-</html>
+              </html>
