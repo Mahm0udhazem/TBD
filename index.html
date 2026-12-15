@@ -11,17 +11,18 @@
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUQkQiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMEIwRTE0Ii8+CiAgPHJlY3QgeD0iMTI4IiB5PSI5NiIgd2lkdGg9IjI1NiIgaGVpZ2h0PSI3NCIgZmlsbD0iI0Y1QjMwMSIvPgogIDxyZWN0IHg9IjIxNyIgeT0iMTY5IiB3aWR0aD0iNzgiIGhlaWdodD0iMjQ3IiBmaWxsPSIjRTlFRkY5Ii8+Cjwvc3ZnPgo=" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#0b0e14; --surface:#10151d; --surface-alt:#161d28; --surface-hi:#1b2431;
-  --border:#1e2836; --border-strong:#2c3849;
-  --text:#eef3fb; --muted:#93a0b4; --faint:#64708a;
+  --ink:#07080e; --ink-2:#0b0d17;
+  --bg:var(--ink); --surface:#0b0d17; --surface-alt:#10121d; --surface-hi:#161a28;
+  --border:rgba(255,255,255,.10); --border-strong:rgba(255,255,255,.18);
+  --text:#f3f1fb; --muted:#a6a0c2; --faint:#7e7799;
   --accent:#f5b301; --accent-fill:#f5b301; --accent-soft:#2a2007; --accent-line:#5c4608;
   --green:#3fb950; --red:#f85149;
-  --radius:14px; --radius-lg:22px;
-  --wrap:1180px;
-  --font:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --radius:22px; --radius-lg:26px;
+  --wrap:1120px;
+  --font:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --ease:cubic-bezier(.2,.7,.2,1);
 }
@@ -39,6 +40,18 @@ code,pre{font-family:var(--mono)}
 ::selection{background:var(--accent);color:#0b0e14}
 
 /* ---------- texture ---------- */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(820px 560px at 72% -4%, rgba(245,179,1,.10), transparent 62%),
+    radial-gradient(620px 460px at 4% 2%, rgba(245,179,1,.05), transparent 66%),
+    radial-gradient(1000px 700px at 50% 112%, rgba(245,179,1,.05), transparent 66%)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;
+  background-image:
+    linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
+  background-size:72px 72px;
+  -webkit-mask-image:radial-gradient(75% 55% at 50% 0%,#000 0%,transparent 78%);
+  mask-image:radial-gradient(75% 55% at 50% 0%,#000 0%,transparent 78%)}
 .grain{position:fixed;inset:0;pointer-events:none;z-index:60;opacity:.05;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")}
 .glow{position:fixed;width:520px;height:520px;left:0;top:0;pointer-events:none;z-index:0;
@@ -82,7 +95,7 @@ html[dir="rtl"] .eyebrow{letter-spacing:0;text-transform:none;font-size:13px}
 .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(245,179,1,.12);
   animation:pulse 2.6s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 9px rgba(245,179,1,0)}}
-.hero h1{font-size:clamp(42px,7.2vw,92px);line-height:.98;letter-spacing:-.035em;font-weight:800;
+.hero h1{font-size:clamp(2.35rem,5.4vw,4.15rem);line-height:1.0;letter-spacing:-.035em;font-weight:600;
   margin:0 0 24px;max-width:16ch;color:#f6f9ff}
 html[dir="rtl"] .hero h1{letter-spacing:0;line-height:1.15;font-size:clamp(34px,5.6vw,68px);max-width:20ch}
 .lede{font-size:clamp(16px,1.5vw,19px);color:var(--muted);max-width:62ch;margin:0 0 34px}
@@ -108,10 +121,10 @@ html[dir="rtl"] .btn{font-family:"IBM Plex Sans Arabic",var(--font)}
 @keyframes drop{0%{opacity:0;transform:translateY(-3px)}40%{opacity:1}100%{opacity:0;transform:translateY(10px)}}
 
 /* ---------- sections ---------- */
-.section{position:relative;padding:clamp(70px,9vw,130px) clamp(16px,4vw,40px);border-top:1px solid var(--border)}
+.section{position:relative;padding:clamp(56px,9vh,96px) clamp(16px,4vw,40px);border-top:1px solid var(--border)}
 .wrap{max-width:var(--wrap);margin:0 auto}
 .sec-head{max-width:760px;margin-bottom:clamp(36px,5vw,64px)}
-.sec-head h2{font-size:clamp(28px,4.2vw,52px);line-height:1.06;letter-spacing:-.03em;font-weight:700;margin:0 0 18px}
+.sec-head h2{font-size:clamp(1.55rem,3vw,2.3rem);line-height:1.12;letter-spacing:-.03em;font-weight:600;margin:0 0 18px}
 html[dir="rtl"] .sec-head h2{letter-spacing:0;line-height:1.3;font-size:clamp(26px,3.4vw,42px)}
 .sec-lede{font-size:17px;color:var(--muted);margin:0;max-width:66ch}
 .footnote{color:var(--faint);font-size:14px;margin:28px 0 0;max-width:70ch}
@@ -130,6 +143,30 @@ html[dir="rtl"] .sec-head h2{letter-spacing:0;line-height:1.3;font-size:clamp(26
 html[dir="rtl"] .card h3{letter-spacing:0}
 .card p{margin:0;color:var(--muted);font-size:14px;line-height:1.65}
 .card .idx{position:absolute;top:18px;inset-inline-end:20px;font:500 11px/1 var(--mono);color:var(--faint);opacity:.7}
+
+
+/* ---------- the real model, in the browser ---------- */
+.trybox{border:1px solid var(--border);border-radius:var(--radius);background:linear-gradient(180deg,var(--surface),rgba(11,13,23,.6));
+  padding:clamp(20px,3vw,32px);margin-bottom:28px}
+.trybox__head h3{margin:0 0 8px;font-size:1.15rem;letter-spacing:-.01em;font-weight:600}
+.trybox__head p{margin:0 0 20px;color:var(--muted);font-size:.95rem;max-width:70ch}
+.drop{display:grid;place-items:center;gap:8px;padding:34px 20px;border:1px dashed var(--border-strong);
+  border-radius:18px;cursor:pointer;text-align:center;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--accent);background:rgba(245,179,1,.05)}
+.drop__icon{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--border-strong);color:var(--accent)}
+.drop__text{font-size:.98rem;color:var(--text)}
+.drop__hint{font-size:.82rem;color:var(--faint)}
+.trybox__status{margin-top:14px;font-size:.88rem;color:var(--muted)}
+.trybox__result{margin-top:6px}
+.demo-out{margin:10px 0 0;font-size:1rem;color:var(--text)}
+.demo-out--no{color:var(--muted)}
+.demo-score{font-family:var(--mono);font-size:1.15rem;color:var(--accent);padding:0 2px}
+.demo-note{margin:8px 0 0;font-size:.85rem;color:var(--faint);max-width:72ch}
+.trybox__fine{margin:18px 0 0;font-size:.82rem;color:var(--faint);max-width:78ch}
+.shot{margin:0}
+.shot img{width:100%;height:auto;display:block;border:1px solid var(--border-strong);border-radius:var(--radius);
+  box-shadow:0 50px 120px -60px rgba(0,0,0,.9)}
+.shot figcaption{margin-top:12px;font-size:.82rem;color:var(--faint)}
 
 /* ---------- demo ---------- */
 .section-demo{background:linear-gradient(180deg,transparent,rgba(16,21,29,.6) 40%,transparent)}
@@ -477,9 +514,6 @@ select.inp{appearance:none;cursor:pointer}
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
       <span>GitHub</span>
     </a>
-    <button class="lang-btn" id="langBtn" type="button" aria-label="Switch language">
-      <span class="lang-current">ع</span>
-    </button>
   </div>
 </header>
 
@@ -489,9 +523,9 @@ select.inp{appearance:none;cursor:pointer}
   <div class="hero-inner">
     <p class="eyebrow reveal"><span class="dot"></span><span data-t="hero.eyebrow">Open source · GPL-3.0 · v2.3.2 out now</span></p>
     <h1 class="reveal" data-t="hero.title">Protection that never phones home.</h1>
-    <p class="lede reveal" data-t="hero.lede">TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 22 MB of memory. No account, no cloud, no telemetry.</p>
+    <p class="lede reveal" data-t="hero.lede">TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 21 MB of memory. No account, no cloud, no telemetry.</p>
     <div class="hero-cta reveal">
-      <a class="btn btn-primary" href="#demo" data-t="hero.cta1">Try the interface</a>
+      <a class="btn btn-primary" href="#demo" data-t="hero.cta1">Score a file in your browser</a>
       <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.2</a>
     </div>
     <ul class="hero-stats reveal">
@@ -520,18 +554,31 @@ select.inp{appearance:none;cursor:pointer}
 <section class="section section-demo" id="demo">
   <div class="wrap">
     <header class="sec-head">
-      <p class="eyebrow"><span class="dot"></span><span data-t="demo.eyebrow">The interface, clickable</span></p>
-      <h2 data-t="demo.title">Walk around the real window.</h2>
-      <p class="sec-lede" data-t="demo.lede">This is a replica of the desktop app, running on invented data. Click the pages, flip the switches, scan a file, end a process. It cannot touch your machine, which is the one thing the real program can do.</p>
+      <p class="eyebrow"><span class="dot"></span><span data-t="demo.eyebrow">The interface</span></p>
+      <h2 data-t="demo.title">The window, as it ships.</h2>
+      <p class="sec-lede" data-t="demo.lede">A screenshot of the real program on a fresh install: every shield on, nothing killed or quarantined until you turn the terminate switch on. Nothing on this page is connected to it.</p>
     </header>
-    <div class="demo-shell reveal" id="demoShell">
-      <div class="demo-bar">
-        <span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span>
-        <span class="demo-label" data-t="demo.label">TBD — demo, not connected to a host</span>
-        <span class="demo-tag" data-t="demo.tag">demo</span>
+
+    <div class="trybox reveal">
+      <div class="trybox__head">
+        <h3>Score a file with the real model</h3>
+        <p>The classifier that ships in TBD, compiled to WebAssembly and run in this tab. Nothing is uploaded; the file never leaves your browser. It scores Windows executables only, and a score is context, never a verdict.</p>
       </div>
-      <div id="appMount"></div>
+      <label class="drop" id="demoDrop" for="demoFile">
+        <input id="demoFile" type="file" hidden>
+        <span class="drop__icon" aria-hidden="true">↓</span>
+        <span class="drop__text">Drop a .exe or .dll here, or click to choose one</span>
+        <span class="drop__hint">First file loads a 12 MB runtime once; after that each file takes about a tenth of a second.</span>
+      </label>
+      <div id="demoStatus" class="trybox__status"></div>
+      <div id="demoResult" class="trybox__result"></div>
+      <p class="trybox__fine">Measured on this model: 59% of 821 known malware scored at the 1%-false-positive point, and none of 938 benign files did. On 304 real Windows files from this project's own build the highest score was 0.668, below the 0.91 line.</p>
     </div>
+
+    <figure class="shot reveal">
+      <img src="preview/tbd-window.png" alt="The TBD desktop window: overview page with five shields on, a host load panel and a live activity log." loading="lazy">
+      <figcaption data-t="demo.caption">The real window, 1440 × 900, captured from the build in this repository on a fresh settings file.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -647,7 +694,7 @@ const I18N = {
     "hero.eyebrow": "Open source · GPL-3.0 · v2.3.2 out now",
     "hero.title": "Protection that never phones home.",
     "hero.lede": "TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 21 MB of memory. No account, no cloud, no telemetry.",
-    "hero.cta1": "Try the interface",
+    "hero.cta1": "Score a file in your browser",
     "hero.cta2": "Download v2.3.2",
     "stat.rss": "idle memory",
     "stat.cpu": "idle CPU",
@@ -678,9 +725,9 @@ const I18N = {
     "card.bf.t": "Brute-force guard",
     "card.bf.b": "Reads the auth log the host already writes. Five failures in ten minutes bans the address for an hour. Loopback and private ranges are never banned.",
 
-    "demo.eyebrow": "The interface, clickable",
-    "demo.title": "Walk around the real window.",
-    "demo.lede": "This is a replica of the desktop app, running on invented data. Click the pages, flip the switches, scan a file, end a process. It cannot touch your machine, which is the one thing the real program can do.",
+    "demo.eyebrow": "The interface",
+    "demo.title": "The window, as it ships.",
+    "demo.lede": "A screenshot of the real program on a fresh install: every shield on, nothing killed or quarantined until you turn the terminate switch on. Nothing on this page is connected to it.",
     "demo.label": "TBD — demo, not connected to a host",
     "demo.tag": "demo",
 
@@ -761,130 +808,6 @@ const I18N = {
     "foot.fine": "Written by Mahmoud Hazem. Heuristics, not a vendor lab: test it in a virtual machine before you rely on it."
   },
 
-  ar: {
-    "brand.tag": "حماية أوفلاين للسيرفرات والأجهزة",
-    "nav.what": "إيه هو",
-    "nav.demo": "جرّبه",
-    "nav.download": "التحميل",
-    "nav.how": "بيشتغل إزاي",
-    "nav.contribute": "شارك",
-
-    "hero.eyebrow": "مفتوح المصدر · GPL-3.0 · نسخة 2.3.2 نزلت",
-    "hero.title": "حماية مش محتاجة نت، ولا حساب، ولا سيرفر بتاعنا.",
-    "hero.lede": "TBD طبقة حماية للسيرفرات وأجهزة المستخدمين: ملفات طُعم، تحليل سلوك العمليات، خزنة حجر، وحارس ضد التخمين. كله بيشتغل على الجهاز نفسه، من غير إنترنت، وفي حدود 21 ميجا من الذاكرة.",
-    "hero.cta1": "جرّب الواجهة",
-    "hero.cta2": "نزّل نسخة 2.3.2",
-    "stat.rss": "ذاكرة وهو ساكت",
-    "stat.cpu": "معالج وهو ساكت",
-    "stat.scan": "سرعة الفحص",
-    "stat.tests": "اختبار في السويت",
-    "stat.note": "البنش على الكوميت 13d8045 على نواة واحدة. والسويت عند الكوميت c7ca1e4: 392 اختبار، 390 بيعدّوا، 2 متخطيين.",
-
-    "what.eyebrow": "إيه هو",
-    "what.title": "تسع فحوصات، عملية واحدة، وصفر اتصال بالنت.",
-    "what.lede": "كل فحص تحت بيحصل على الجهاز نفسه اللي بيحميه. نفس المحرك بيشغّل النافذة والخدمة اللي من غير واجهة، فسيرفر بـ512 ميجا بياخد نفس الحماية اللي بياخدها اللابتوب، من غير سطر Qt واحد.",
-    "what.footnote": "الافتراضي إنه يبلّغ بس. مفيش عملية بتتقتل ولا ملف بيتحجر إلا لما تطلب ده.",
-    "card.canary.t": "مصائد الفدية",
-    "card.canary.b": "ملف طُعم في كل فولدر تفعّله. أي تغيير في بايتاته أو حذفه بيفجّر المصيدة، وTBD بيسمّي العملية اللي كتبت أكتر من آخر قراءة.",
-    "card.behavior.t": "سلوك العمليات",
-    "card.behavior.b": "بيحسب درجة لكل عملية من سطر الأوامر وسلسلة الآباء لأربع مستويات: أوفيس بيفتح شل، vssadmin بيمسح الظلال، باورشل مشفّر.",
-    "card.net.t": "الاتصالات الخارجة",
-    "card.net.b": "بيرصد أي اتصال قايم على منفذ من منافذ الباكدور المعروفة، وأي اتصال خارجي بيفتحه سكريبت أو شل.",
-    "card.persist.t": "الاستمرارية عند الإقلاع",
-    "card.persist.b": "بيبلّغ عن أي إدخال تشغيل تلقائي جديد: مفاتيح Run في HKCU وHKLM، فولدر البدء، ‎~/.config/autostart، وLaunchAgents.",
-    "card.live.t": "حارس الملفات",
-    "card.live.b": "بيراقب الملف التنفيذي لحظة تغيّره، يفحصه مرة واحدة، ويحجزه لو طابق قاعدة — بس لو القتل التلقائي شغال. بأحداث النظام لو موجودة، وبمسح كل 30 ثانية لو مش موجودة.",
-    "card.scanner.t": "الفحص الساكن",
-    "card.scanner.b": "إنتروبي، أقسام PE وجدول الاستيراد، عبارات الفدية، فلاجز السكريبت، هاشات وقواعد محلية عن طريق نواة Rust. من غير نت خالص.",
-    "card.vault.t": "خزنة الحجر",
-    "card.vault.b": "بتحتفظ بالمسار الأصلي. الاسترجاع بيتأكد من البايتات مقابل SHA-256 اللي اتاخد وقت الحجز، وبعدين يرجّعها.",
-    "card.fw.t": "جدار الحماية",
-    "card.fw.b": "احجب منفذ، أو عنوان، أو برنامج على ويندوز. TBD بيمسّ القواعد اللي هو عملها بس.",
-    "card.bf.t": "حارس التخمين",
-    "card.bf.b": "بيقرا سجل الدخول اللي الجهاز بيكتبه أصلاً. خمس محاولات فاشلة في عشر دقايق = حجب العنوان ساعة. العناوين المحلية مابتتحجبش أبداً.",
-
-    "demo.eyebrow": "الواجهة، قابلة للضغط",
-    "demo.title": "اتمشى جوه النافذة الحقيقية.",
-    "demo.lede": "دي نسخة من نافذة البرنامج، شغالة على بيانات متألفة. اضغط على الصفحات، شغّل المفاتيح، افحص ملف، اقفل عملية. مش قادرة تلمس جهازك، ودي الحاجة الوحيدة اللي البرنامج الحقيقي بيعملها.",
-    "demo.label": "TBD — ديمو، مش متوصل بجهاز",
-    "demo.tag": "ديمو",
-
-    "dl.eyebrow": "التحميل",
-    "dl.title": "كل نسخة، من الريلز نفسه.",
-    "dl.lede": "كل زرار بينزّل الملف المنشور نفسه. مفيش نسخة معاد رفعها هنا، فاللي بتاخده هو بالظبط اللي في الريلز.",
-    "dl.all": "كل النسخ",
-    "dl.pick": "اختار نظامك",
-    "dl.latest": "الأحدث",
-    "dl.source": "الكود والمشاكل وسجلات البناء على <a href=\"https://github.com/Mahm0udhazem/TBD\" target=\"_blank\" rel=\"noopener\">GitHub</a>. نسخة الماك مش موقّعة لسه، فأول فتح هيظهر تحذير المطور غير المعروف: كليك يمين على البرنامج، Open، وبعدين Open تاني.",
-    "dl.hint": "المتصفح هو اللي بينزّل الملف، فشريط التحميل عنده بيوري النسبة، والزرار بيوري إن الطلب اتبعت.",
-    "dl.downloading": "بينزّل",
-    "dl.started": "التحميل بدأ",
-    "dl.again": "نزّل تاني",
-    "dl.empty": "مفيش بايلد اترفع مع النسخة دي. ملاحظاتها على GitHub.",
-    "dl.notes": "ملاحظات النسخة",
-    "dl.installer": "مثبّت",
-    "dl.portable": "نسخة محمولة",
-    "dl.appimage": "AppImage",
-    "dl.dmg": "قرص ماك",
-    "dl.exe": "ملف exe واحد",
-    "dl.yours": "جهازك",
-    "dl.cliTitle": "التثبيت من التيرمنال",
-    "dl.cli.win": "ويندوز · PowerShell",
-    "dl.cli.term": "التيرمنال · لينكس",
-    "dl.keep": "كروم هيسألك تأكد التحميل. دوس Keep.",
-    "dl.cli.posix": "لينكس وماك",
-    "dl.copy": "كوبي",
-    "dl.copied": "اتنسخ",
-    "dl.cliNote": "بينزّل آخر نسخة في ~/.local، وبعدين <code>tbd doctor</code> بيقولك الجهاز ده يقدر يدعم إيه.",
-
-    "how.eyebrow": "بيشتغل إزاي",
-    "how.title": "يراقب، يحسب، وبعدين يتصرف. بالترتيب ده.",
-    "how.lede": "إنذار كاذب واحد يقفل عملية شغالة على السيرفر أوحش من التهديد اللي خمّنه. عشان كده الحساب والتصرف خطوتين منفصلتين، والتصرف مقفول لحد ما تطلبه.",
-    "step.watch.t": "يراقب",
-    "step.watch.b": "الطُعم، سجل الدخول، إدخالات التشغيل التلقائي، الاتصالات، والفولدرات اللي اخترتها. مدة الفحص إعداد مش سر: <code>poll_seconds</code>، ثانية واحدة افتراضياً، وبتتضاعف في الوضع الخفيف. وحارس الملفات بيرجع لمسح كل 30 ثانية لو أحداث النظام مش متاحة.",
-    "step.score.t": "يحسب",
-    "step.score.b": "كل مطابقة بتضيف لدرجة من 100: جدول الأب والابن، إنتروبي فوق 7.2، أسماء باكر معروفة، استيراد من عائلات الحقن، عبارات الفدية. الحساسية بتحرّك الخط: عادي 60، عالي 50، صارم 40.",
-    "step.act.t": "يتصرف",
-    "step.act.b": "مقفول افتراضياً. لما القتل التلقائي يشتغل، العملية اللي كتبت أكتر من آخر قراءة بتتقفل، أو الملف بيتنقل للخزنة. والحالتين بيتكتبوا في السجل.",
-    "how.engines": "المحركات",
-    "how.enginesBody": "فحص العمليات والاتصالات والاستمرارية بيتم من مساحة المستخدم زي أي برنامج عادي. حارس الملفات بيستخدم أحداث نظام الملفات لو موجودة، ومسح كل 30 ثانية لو مش موجودة. الطُعم بيتقارن بـSHA-256، مش بالاسم.",
-    "how.cli": "البرنامج CLI الأول",
-    "how.cliBody": "النافذة عرض فوق نفس الأوامر، فالسيرفر بيشتغل من غير واجهة ويتسكربت. كل الأوامر دي بتقبل <code>--json</code>.",
-    "how.fw": "أنظمة الجدار المدعومة",
-    "how.fwBody": "ويندوز بيستخدم PowerShell NetSecurity، لينكس بيستخدم iptables بسلسلتين TBD-IN وTBD-OUT، والماك بيستخدم pf anchor. لينكس وماك بيشتغلوا بقائمة حجب، فقاعدة السماح مش هتعمل حاجة، والواجهة بتقول كده بدل ما تكتبها.",
-    "how.bench": "أرقام مش كلام",
-    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهي ساكتة عدّت 64 ميجا، أو المعالج عدّى 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت 13d8045: 20.9 ميجا، 0.00% معالج، 56.6 ميجا/ثانية، 0.9 مللي لكل ملف. وعند الكوميت c7ca1e4 السويت 392 اختبار، 390 بيعدّوا و2 متخطيين. شغّل <code>tbd bench</code> على الجهاز اللي يهمك: الرقم ده هو اللي بيفرق.",
-
-    "lim.eyebrow": "الحدود",
-    "lim.title": "الحاجات اللي مش هيعملها.",
-    "lim.lede": "دي حواف التصميم، مش فقرة تحذير. ولو فيه جملة على الصفحة دي الكود مش ساندها، دي مشكلة في الصفحة وإحنا عايزين نعرفها.",
-    "lim.kernel": "مش درايفر في الكيرنل. فحص العمليات والاتصالات والاستمرارية بيتم من مساحة المستخدم، فروتكِت مستخبي من psutil مش هيشوفه.",
-    "lim.vendor": "مش شركة توقيعات. التعريفات بتتجمّع من فيدات برمجيات خبيثة عامة، ومن الأنماط والقواعد اللي في الريبو نفسه، وبندل موقّع بيحدّثها كل يوم: المفتاح العام للريلز متثبّت في الكود، والـCI بيوقّع بندل جديد، والتثبيت بياخده لوحده. متجمّعة من مصادر عامة، فبتفضل صغيرة، ومش معمل توقيعات.",
-    "lim.quarantine": "الحجر مش دايماً مشفّر. مع نواة Rust الاختيارية بيبقى AES-GCM. من غيرها بيبقى XOR ثابت بيمنع التنفيذ، وده تشويش مش تشفير، والمفتاح قاعد جنب الخزنة.",
-    "lim.ipv6": "لينكس وماك IPv4 بس. ip6tables مش بيتمسّ. وقواعد الماك مش بتعيش بعد إعادة التشغيل غير لما تضيف سطرين في /etc/pf.conf مرة واحدة، لأن TBD مش بيعدّل الملف ده.",
-    "lim.feeds": "قائمة الحجب محتاجة Auth-Key من abuse.ch من 21 أكتوبر 2026. من غيرها المزامنة بتحفظ الكام عنوان اللي المصدر المفتوح بيرجّعهم بس.",
-    "lim.av": "مش بديل لأنتي فيروس. شغّله في جهاز افتراضي الأول، على جهاز تقدر تفرمته.",
-
-    "join.eyebrow": "شارك",
-    "join.title": "الترخيص GPL-3.0. تعالى نكسّره.",
-    "join.lede": "تقارير المشاكل، أفكار القواعد، والكود — كلهم مرحّب بيهم، والمشاكل الصغيرة متعلّم عليها عشان تخلّص واحدة من غير ما تستنى رد.",
-    "join.report.t": "بلّغ عن اللي بيكسر",
-    "join.report.b": "تقرير فيه الجهاز والنسخة وسطر اللوج بيساوي أكتر من نجمة. ولو فيه جملة على الصفحة دي الكود مش ساندها، دي مشكلة في الصفحة.",
-    "join.issue.t": "خد مشكلة متعلّم عليها",
-    "join.issue.b": "good first issue بيسمّي الملفات اللي هتلمسها وشروط القبول، فتخلّصها من غير ما تستنى حد.",
-    "join.work.t": "الشغل المفتوح",
-    "join.work.b": "خلّي pf anchor على الماك يعيش بعد إعادة التشغيل. قواعد IPv6 على لينكس بـip6tables. مصادر أحداث حقيقية: ETW على ويندوز، auditd أو eBPF على لينكس، Endpoint Security على الماك.",
-    "join.rules.t": "قواعد البيت",
-    "join.rules.b": "الاختبارات بتشتغل من غير root ومن غير شاشة: python -m pytest tests -q. مفيش نجوم مشترية، ولا حسابات بوت، ولا كوميتس مصطنعة.",
-    "join.issues": "افتح مشكلة",
-    "join.guide": "اقرا CONTRIBUTING.md",
-    "join.prs": "طلبات الدمج",
-
-    "foot.tag": "حماية أوفلاين للسيرفرات وأجهزة المستخدمين.",
-    "foot.releases": "النسخ",
-    "foot.roadmap": "خطة الطريق",
-    "foot.fine": "مكتوب بواسطة محمود حازم. دي هيوريستيكس، مش معمل توقيعات: جرّبه في جهاز افتراضي قبل ما تعتمد عليه."
-  }
 };
 
 </script>
@@ -1045,72 +968,7 @@ const DEMO = (() => {
       m_scan: "Scan finished: {v} — {n}", m_q: "Quarantined {n}", m_end: "Process {n} ended.", m_rule: "Firewall rule added.",
       demo_note: "Invented data"
     },
-    ar: {
-      tagline: "حماية أوفلاين للسيرفرات وأجهزة المستخدمين",
-      grp_monitor: "المراقبة", grp_control: "التحكم", grp_system: "النظام",
-      nav_overview: "نظرة عامة", nav_processes: "العمليات", nav_activity: "السجل", nav_network: "الشبكة",
-      nav_scanner: "الفحص", nav_quarantine: "الحجر", nav_settings: "الإعدادات", nav_about: "حول البرنامج",
-      st_protected: "محمي", st_alert: "تم رصد تهديد", st_isolated: "الجهاز معزول", st_paused: "الحماية متوقفة",
-      st_limited: "وضع محدود", sub_overview: "حالة كل درع حماية على هذا الجهاز.",
-      admin_off: "مستخدم عادي", admin_on: "مسؤول", threats_n: "تهديدات تم إيقافها: 0",
-      kpi_threats: "تهديدات تم إيقافها", kpi_canaries: "ملفات طُعم", kpi_quarantined: "ملفات محجوزة", kpi_procs: "عمليات مراقبة",
-      shields: "دروع الحماية", shields_hint: "كل درع يعمل في مسار مستقل، وإيقاف واحد لا يوقف الباقي.",
-      sh_behavior: "سلوك العمليات", sh_behavior_d: "يحسب درجة خطورة للعمليات من سطر الأوامر وسلسلة الآباء.",
-      sh_canary: "مصائد الفدية", sh_canary_d: "يزرع ملفات طُعم ويراقبها للتشفير أو الحذف.",
-      sh_net: "الاتصالات الخارجة", sh_net_d: "يرصد منافذ الاتصال العكسي والقشرة التي تفتح اتصالات خارجية.",
-      sh_persist: "الاستمرارية عند الإقلاع", sh_persist_d: "يبلّغ عن أي إدخال تشغيل تلقائي جديد في السجل أو مجلد البدء.",
-      sh_live: "حارس الملفات", sh_live_d: "يفحص الملف عند تغيّره ويحجزه إذا طابق قاعدة.",
-      load: "حمل الجهاز", cpu: "المعالج", ram: "الذاكرة", disk: "القرص",
-      response: "الاستجابة", response_hint: "عزل الجهاز يوقف كل كروت الشبكة، والاستعادة ترجعها.",
-      isolate: "عزل الجهاز", restore_net: "استعادة الشبكة", replant: "إعادة زرع الطُعم",
-      recent: "أحدث الأحداث", open_activity: "فتح السجل",
-      p_processes: "العمليات", p_processes_sub: "الخطورة درجة تقديرية، مش حكم نهائي.", filter: "فلترة بالاسم أو الـPID",
-      refresh: "تحديث", pid: "PID", name: "الاسم", risk: "الخطورة", end: "إنهاء العملية", block: "حجب الشبكة",
-      p_activity: "السجل", p_activity_sub: "كل اللي عمله TBD، الأحدث الأول.",
-      p_network: "الشبكة", p_network_sub: "قواعد جدار الحماية، العناوين المحجوبة، وأنفاق WireGuard على هذا الجهاز.",
-      firewall: "جدار الحماية", backend: "النظام المستخدم", fw_state: "الحالة", fw_on: "مفعّل", fw_off: "متوقف",
-      fw_turnon: "تشغيل جدار الحماية", fw_turnoff: "إيقاف جدار الحماية",
-      fw_hint: "سلاسل TBD متوصلة على INPUT وOUTPUT.",
-      fw_note1: "هذا الجدار يدعم الحجب فقط. قواعد السماح تحتاج سياسة حجب افتراضية، وTBD لا يغيّرها.",
-      fw_note2: "هذا الجدار يطابق المنفذ والعنوان، وليس البرنامج.",
-      rules: "قواعد TBD", del: "حذف", add_rule: "إضافة قاعدة", action: "الإجراء", block_a: "حجب", direction: "الاتجاه",
-      inbound: "داخل", outbound: "خارج", program: "البرنامج", program_h: "المسار الكامل للملف التنفيذي",
-      port: "المنفذ", port_h: "8080 أو 8000-8010", proto: "البروتوكول", address: "العنوان", address_h: "IP أو CIDR، اختياري",
-      note: "ملاحظة", apply: "تطبيق", command: "الأمر",
-      bans: "عناوين محجوبة", bans_hint: "الحجب يأتي من حارس التخمين، وينتهي تلقائياً.",
-      source: "المصدر", expires: "ينتهي", failures: "المحاولات", unban: "رفع الحجب",
-      p_scanner: "الفحص", p_scanner_sub: "تحليل ساكن لملف واحد أو مرور سريع على فولدراتك.",
-      target: "الهدف", choose: "اختيار ملف", scan: "فحص", quick: "فحص سريع أوفلاين", verdict: "الحكم",
-      findings: "النتائج", ready: "جاهز", clean: "نظيف", suspicious: "مشبوه", malicious: "خبيث",
-      scan_idle: "مفيش ملف اتفحص لسه.", nothing: "مفيش حاجة مشبوهة في الملف ده.", q_file: "احجز الملف ده",
-      sha: "SHA-256", entropy: "الإنتروبي", size: "الحجم", scanning: "بيفحص",
-      p_quarantine: "الحجر", p_quarantine_sub: "ملفات اتنقلت بعيد عن المتناول، ومسارها الأصلي محفوظ.",
-      vault_empty: "الخزنة فاضية.", restore: "استرجاع", detection: "الكشف", origin: "المسار الأصلي", storage: "التخزين",
-      p_settings: "الإعدادات", general: "عام", language: "اللغة", theme: "المظهر", dark: "داكن", light: "فاتح",
-      autostart: "تشغيل TBD مع إقلاع الجهاز", autostart_d: "بيسجّل إدخال تشغيل للمستخدم الحالي.",
-      minimized: "ابدأ مصغّراً", detection_t: "الكشف", autokill: "إنهاء التهديدات المكتشفة",
-      autokill_d: "لما يكون مقفول، TBD بيبلّغ ويحجز بس من غير ما ينهي عمليات.", sensitivity: "حساسية الفحص",
-      normal: "عادي", high: "عالي", strict: "صارم", signatures: "استخدام قاعدة التوقيعات الأوفلاين",
-      signatures_d: "هاشات وقواعد محلية. الكشف من غير التوقيعات شغال في الحالتين.",
-      live: "مراقبة الفولدرات في الوقت الحقيقي", live_d: "بيفحص الملف عند تغيّره ويحجزه لو طابق.",
-      canary_loc: "أماكن الطُعم", canary_d: "ملفات الطُعم بتتزرع في الفولدرات اللي تختارها.",
-      desktop: "سطح المكتب", documents: "المستندات", downloads: "التنزيلات", pictures: "الصور",
-      performance: "الأداء", lightweight: "الوضع الخفيف",
-      lightweight_d: "فحص أبطأ وقراءات أقل للعمليات. استخدمه على السيرفرات الصغيرة والأجهزة القديمة.",
-      save: "حفظ", reset: "استعادة الافتراضي", saved: "الإعدادات اتحفظت.",
-      p_about: "حول البرنامج", version: "النسخة", license: "الترخيص", repo: "الكود المصدري",
-      disclaimer: "TBD طبقة حماية تقديرية أوفلاين. مش بديل لمحرك أنتي فيروس، وكشفه تقديري مش توقيعات من معمل. جرّبه في جهاز افتراضي قبل ما تعتمد عليه.",
-      credits: "مكتوب بواسطة محمود حازم.",
-      t_isolated: "الجهاز اتعزل. كل الكروت واقفة.", t_restored: "الشبكة رجعت.",
-      t_replant: "4 ملفات طُعم اتزرعوا من جديد.", t_end: "العملية اتقفلت.", t_block: "اتحجب الاتصال الخارجي للبرنامج ده.",
-      t_q: "الملف اتنقل للحجر.", t_restore: "الملف رجع لمساره الأصلي.", t_del: "الملف اتحذف.",
-      t_rule: "القاعدة اتضافت.", t_rule_del: "القاعدة اتحذفت.", t_unban: "الحجب اترفع.",
-      m_shields: "5 دروع بدأت.", m_ready: "TBD 2.3.2 جاهز.", m_isolate: "الجهاز اتعزل بواسطة المستخدم.",
-      m_restore: "كروت الشبكة رجعت.", m_replant: "الطُعم اتزرع في 4 فولدرات.",
-      m_scan: "الفحص خلص: {v} — {n}", m_q: "اتحجز {n}", m_end: "العملية {n} اتقفلت.", m_rule: "قاعدة جدار اتضافت.",
-      demo_note: "بيانات متألفة"
-    }
-  };
+};
 
   const t = (k) => (T[S.lang] && T[S.lang][k]) || T.en[k] || k;
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -1304,7 +1162,7 @@ const DEMO = (() => {
     replant: () => {
       S.stats.canaries = 4; logIt("START", "m_replant"); render(); toast(t("t_replant"));
     },
-    refresh: () => { render(); toast(S.lang === "ar" ? "اتحدّث." : "Refreshed."); },
+    refresh: () => { render(); toast("Refreshed."); },
     end: (pid) => {
       const p = S.procs.find((x) => x.pid === +pid);
       if (!p) return;
@@ -1315,7 +1173,7 @@ const DEMO = (() => {
     },
     block: (pid) => {
       const p = S.procs.find((x) => x.pid === +pid);
-      logIt("THREAT", (S.lang === "ar" ? "اتحجب الاتصال لـ" : "Outbound blocked: ") + (p ? p.name : pid));
+      logIt("THREAT", ("Outbound blocked: ") + (p ? p.name : pid));
       toast(t("t_block"));
     }
   };
@@ -1469,7 +1327,7 @@ const DEMO = (() => {
       <h3>${t("general")}</h3>
       <div class="two">
         <div class="field"><label>${t("language")}</label>
-          <select class="inp" id="setLang"><option value="en"${S.lang === "en" ? " selected" : ""}>English</option><option value="ar"${S.lang === "ar" ? " selected" : ""}>العربية</option></select></div>
+          <select class="inp" id="setLang"><option value="en"${S.lang === "en" ? " selected" : ""}>English</option></select></div>
         <div class="field"><label>${t("theme")}</label>
           <select class="inp" id="setTheme"><option value="dark"${S.theme === "dark" ? " selected" : ""}>${t("dark")}</option><option value="light"${S.theme === "light" ? " selected" : ""}>${t("light")}</option></select></div>
       </div>
@@ -1532,46 +1390,22 @@ const DEMO = (() => {
       const spec = (port ? "tcp/" + port : "") + (addr ? " " + addr : "");
       S.rules.unshift({ id: Math.random().toString(16).slice(2, 10), dir, spec: spec.trim(), note: "" });
       DEMO.logIt("THREAT", DEMO.t("m_rule"));
-      DEMO.render(); DEMO.toast(DEMO.t("t_rule"));
+      const _mount = document.getElementById("appMount"); if (_mount) DEMO.render(); DEMO.toast(DEMO.t("t_rule"));
     },
     unban: (ip) => { S.bans = S.bans.filter((b) => b.ip !== ip); DEMO.render(); DEMO.toast(DEMO.t("t_unban")); },
     pick: () => {
       const el = document.getElementById("scanPath");
       if (el) el.value = "/home/operator/Downloads/invoice_2026.pdf.exe";
-      DEMO.toast(S.lang === "ar" ? "ملف اختير (ديمو)." : "File picked (demo).");
+      DEMO.toast("File picked (demo).");
     },
     scan: () => {
-      if (S.scanning) return;
-      S.scanning = true; S.scan = null; DEMO.render();
-      let p = 12;
-      const bar = () => document.getElementById("scanBar");
-      const iv = setInterval(() => {
-        p += 9 + Math.random() * 14;
-        const b = bar();
-        if (b) b.style.width = Math.min(p, 100) + "%";
-        if (p >= 100) {
-          clearInterval(iv);
-          S.scanning = false;
-          S.scan = {
-            file: "invoice_2026.pdf.exe", sha: "9f2c41d0b8a7e5c31a6d…4b7e", entropy: "7.41", size: "2.4 MB",
-            verdict: "malicious",
-            findings: S.lang === "ar"
-              ? ["قسم PE باسم .packed بإنتروبي 7.41", "استيراد VirtualAllocEx وCreateRemoteThread", "عبارة فدية: \"ملفاتك مشفّرة\""]
-              : ["PE section .packed with entropy 7.41", "Imports VirtualAllocEx, CreateRemoteThread", "Ransom-note string: \"Your files are encrypted\""]
-          };
-          S.stats.threats += 1;
-          DEMO.logIt("SCAN", DEMO.t("m_scan").replace("{v}", DEMO.t("malicious")).replace("{n}", "invoice_2026.pdf.exe"));
-          DEMO.render();
-        }
-      }, 160);
+      // A picture cannot scan anything, and animating a fake detection would
+      // leave a visitor believing a file was examined. The real scorer is the
+      // drop zone above this picture.
+      DEMO.toast("This is a picture of the interface, not a scan. Drop a file in the box above to score a real one.");
     },
     quarantine: () => {
-      if (!S.scan) return;
-      S.quarantine.unshift({ id: Math.random().toString(16).slice(2, 6), path: "/home/operator/Downloads/invoice_2026.pdf.exe",
-        size: S.scan.size, detection: S.lang === "ar" ? "فحص ساكن" : "Static scan", cipher: "AES-GCM" });
-      S.stats.quarantined += 1;
-      DEMO.logIt("THREAT", DEMO.t("m_q").replace("{n}", "invoice_2026.pdf.exe"));
-      S.scan = null; DEMO.render(); DEMO.toast(DEMO.t("t_q"));
+      DEMO.toast("Quarantining is not wired up in this picture.");
     },
     restore: (id) => { S.quarantine = S.quarantine.filter((q) => q.id !== id); S.stats.quarantined = Math.max(0, S.stats.quarantined - 1); DEMO.render(); DEMO.toast(DEMO.t("t_restore")); },
     qdelete: (id) => { S.quarantine = S.quarantine.filter((q) => q.id !== id); S.stats.quarantined = Math.max(0, S.stats.quarantined - 1); DEMO.render(); DEMO.toast(DEMO.t("t_del")); },
@@ -1678,7 +1512,7 @@ const DEMO = (() => {
       <div class="ver" data-tag="${r.tag}">
         <div class="ver-row" data-act="toggle">
           <div class="ver-tag">${r.tag}${r.latest ? ` <span class="badge">${I18N[lang]["dl.latest"]}</span>` : ""}</div>
-          <div class="ver-date">${r.date} · ${r.assets.length ? r.assets.length + " " + (lang === "ar" ? "ملفات" : "files") : I18N[lang]["dl.empty"]}</div>
+          <div class="ver-date">${r.date} · ${r.assets.length ? r.assets.length + " " + ("files") : I18N[lang]["dl.empty"]}</div>
           <div class="ver-more">${r.assets.length ? "＋" : ""}</div>
         </div>
         <div class="ver-body">
@@ -1760,20 +1594,19 @@ const DEMO = (() => {
   /* ---------- language ---------- */
   function paint() {
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = "ltr";
     const dict = I18N[lang];
     $$("[data-t]").forEach((el) => {
       const v = dict[el.getAttribute("data-t")];
       if (v !== undefined) el.innerHTML = v;
     });
-    $("#langBtn .lang-current").textContent = lang === "ar" ? "EN" : "ع";
     renderDownloads();
     DEMO.S.lang = lang;
     DEMO.render();
   }
 
   window.setLang = (l) => {
-    lang = l === "ar" ? "ar" : "en";
+    lang = "en";
     try { localStorage.setItem("tbd-lang", lang); } catch (err) {}
     paint();
   };
@@ -1952,7 +1785,6 @@ const DEMO = (() => {
     if (fromUrl) { try { localStorage.setItem("tbd-lang", fromUrl); } catch (err) {} }
     lang = fromUrl || saved || ((navigator.language || "en").toLowerCase().startsWith("ar") ? "ar" : "en");
 
-    $("#langBtn").addEventListener("click", () => window.setLang(lang === "ar" ? "en" : "ar"));
     paint();
     motion();
     heroField();
@@ -1961,5 +1793,6 @@ const DEMO = (() => {
 })();
 
 </script>
+<script src="demo/tbd-demo.js"></script>
 </body>
 </html>
