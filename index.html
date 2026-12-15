@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUQkQiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMEIwRTE0Ii8+CiAgPHJlY3QgeD0iMTI4IiB5PSI5NiIgd2lkdGg9IjI1NiIgaGVpZ2h0PSI3NCIgZmlsbD0iI0Y1QjMwMSIvPgogIDxyZWN0IHg9IjIxNyIgeT0iMTY5IiB3aWR0aD0iNzgiIGhlaWdodD0iMjQ3IiBmaWxsPSIjRTlFRkY5Ii8+Cjwvc3ZnPgo=" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#0b0e14; --surface:#10151d; --surface-alt:#161d28; --surface-hi:#1b2431;
@@ -19,10 +19,10 @@
   --text:#eef3fb; --muted:#93a0b4; --faint:#64708a;
   --accent:#f5b301; --accent-fill:#f5b301; --accent-soft:#2a2007; --accent-line:#5c4608;
   --green:#3fb950; --red:#f85149;
-  --radius:6px; --radius-lg:8px;
+  --radius:14px; --radius-lg:22px;
   --wrap:1180px;
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --font:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box}
@@ -72,7 +72,8 @@ code,pre{font-family:var(--mono)}
 /* ---------- hero ---------- */
 .hero{position:relative;min-height:100svh;display:flex;align-items:center;padding:120px clamp(16px,4vw,40px) 80px;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:-20% -10% auto -10%;height:90%;pointer-events:none;
-  background:var(--bg)}
+  background:radial-gradient(60% 60% at 30% 30%,rgba(245,179,1,.10),transparent 70%),
+             radial-gradient(50% 50% at 80% 10%,rgba(76,141,255,.10),transparent 70%)}
 .hero-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;opacity:.95}
 .hero-inner{position:relative;z-index:2;max-width:1180px;margin:0 auto;width:100%}
 .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;letter-spacing:.1em;
@@ -117,11 +118,11 @@ html[dir="rtl"] .sec-head h2{letter-spacing:0;line-height:1.3;font-size:clamp(26
 
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{position:relative;padding:26px 24px;border:1px solid var(--border);border-radius:var(--radius);
-  background:var(--surface);overflow:hidden;
+  background:linear-gradient(180deg,var(--surface),rgba(16,21,29,.6));overflow:hidden;
   transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
   transition:border-color .3s,transform .18s var(--ease);transform-style:preserve-3d}
 .card::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .35s;
-  }
+  background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(245,179,1,.10),transparent 60%)}
 .card:hover{border-color:var(--border-strong)}
 .card:hover::before{opacity:1}
 .card h3{margin:0 0 8px;font-size:17px;letter-spacing:-.01em}
@@ -130,7 +131,7 @@ html[dir="rtl"] .card h3{letter-spacing:0}
 .card .idx{position:absolute;top:18px;inset-inline-end:20px;font:500 11px/1 var(--mono);color:var(--faint);opacity:.7}
 
 /* ---------- demo ---------- */
-.section-demo{background:transparent}
+.section-demo{background:linear-gradient(180deg,transparent,rgba(16,21,29,.6) 40%,transparent)}
 .demo-shell{border:1px solid var(--border-strong);border-radius:var(--radius-lg);overflow:hidden;
   background:var(--surface);box-shadow:0 50px 120px -60px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02)}
 .demo-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--border);
@@ -198,7 +199,7 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
 .code code{background:none;padding:0;color:inherit;font-size:inherit}
 
 /* ---------- limits ---------- */
-.section-limits{background:transparent}
+.section-limits{background:linear-gradient(180deg,rgba(248,81,73,.035),transparent 30%)}
 .limits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--border);
   border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .limits li{background:var(--bg);padding:24px;font-size:14.5px;color:var(--muted);position:relative;
@@ -207,7 +208,7 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
 .limits code{color:var(--text);background:var(--surface-alt);padding:1px 5px;border-radius:5px;font-size:12px}
 
 /* ---------- join ---------- */
-.section-join{background:transparent}
+.section-join{background:radial-gradient(70% 80% at 80% 0%,rgba(245,179,1,.07),transparent 60%)}
 .join-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:40px}
 .join-card{border:1px solid var(--border);border-radius:var(--radius);padding:28px;background:var(--surface)}
 .join-card h3{margin:0 0 10px;font-size:17px}
@@ -254,7 +255,6 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
   #appMount{height:600px}
 }
 
-.hero-canvas{display:none}
 </style>
 <style>
 /* The TBD window, rebuilt in HTML to match ui/qml. Dark is the default; the
