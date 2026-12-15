@@ -9,7 +9,9 @@
 <meta property="og:description" content="Canaries, process heuristics, quarantine, firewall and a brute-force guard, running on the host. No account, no cloud, no telemetry.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUQkQiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMEIwRTE0Ii8+CiAgPHJlY3QgeD0iMTI4IiB5PSI5NiIgd2lkdGg9IjI1NiIgaGVpZ2h0PSI3NCIgZmlsbD0iI0Y1QjMwMSIvPgogIDxyZWN0IHg9IjIxNyIgeT0iMTY5IiB3aWR0aD0iNzgiIGhlaWdodD0iMjQ3IiBmaWxsPSIjRTlFRkY5Ii8+Cjwvc3ZnPgo=" type="image/svg+xml">
-
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#0b0e14; --surface:#10151d; --surface-alt:#161d28; --surface-hi:#1b2431;
@@ -17,10 +19,10 @@
   --text:#eef3fb; --muted:#93a0b4; --faint:#64708a;
   --accent:#f5b301; --accent-fill:#f5b301; --accent-soft:#2a2007; --accent-line:#5c4608;
   --green:#3fb950; --red:#f85149;
-  --radius:6px; --radius-lg:8px;
+  --radius:14px; --radius-lg:22px;
   --wrap:1180px;
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --font:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box}
@@ -41,7 +43,7 @@ code,pre{font-family:var(--mono)}
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")}
 .glow{position:fixed;width:520px;height:520px;left:0;top:0;pointer-events:none;z-index:0;
   transform:translate3d(-50%,-50%,0);opacity:.16;
-  background:rgba(245,179,1,.55);
+  background:radial-gradient(circle,rgba(245,179,1,.55),rgba(245,179,1,0) 62%);
   transition:opacity .4s}
 
 /* ---------- nav ---------- */
@@ -70,15 +72,16 @@ code,pre{font-family:var(--mono)}
 /* ---------- hero ---------- */
 .hero{position:relative;min-height:100svh;display:flex;align-items:center;padding:120px clamp(16px,4vw,40px) 80px;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:-20% -10% auto -10%;height:90%;pointer-events:none;
-  background:var(--bg)}
+  background:radial-gradient(60% 60% at 30% 30%,rgba(245,179,1,.10),transparent 70%),
+             radial-gradient(50% 50% at 80% 10%,rgba(76,141,255,.10),transparent 70%)}
 .hero-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;opacity:.95}
 .hero-inner{position:relative;z-index:2;max-width:1180px;margin:0 auto;width:100%}
 .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;letter-spacing:.1em;
   color:var(--muted);margin:0 0 22px}
 html[dir="rtl"] .eyebrow{letter-spacing:0;text-transform:none;font-size:13px}
-.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:none;
+.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(245,179,1,.12);
   animation:pulse 2.6s infinite}
-@keyframes pulse{50%{box-shadow:none}}
+@keyframes pulse{50%{box-shadow:0 0 0 9px rgba(245,179,1,0)}}
 .hero h1{font-size:clamp(42px,7.2vw,92px);line-height:.98;letter-spacing:-.035em;font-weight:800;
   margin:0 0 24px;max-width:16ch;color:#f6f9ff}
 html[dir="rtl"] .hero h1{letter-spacing:0;line-height:1.15;font-size:clamp(34px,5.6vw,68px);max-width:20ch}
@@ -89,8 +92,8 @@ html[dir="rtl"] .hero h1{letter-spacing:0;line-height:1.15;font-size:clamp(34px,
   transition:transform .18s var(--ease),background .2s,border-color .2s,color .2s}
 html[dir="rtl"] .btn{font-family:"IBM Plex Sans Arabic",var(--font)}
 .btn:active{transform:scale(.98)}
-.btn-primary{background:var(--accent-fill);color:#0b0e14;box-shadow:none}
-.btn-primary:hover{background:#ffc21f;box-shadow:none}
+.btn-primary{background:var(--accent-fill);color:#0b0e14;box-shadow:0 10px 30px -12px rgba(245,179,1,.6)}
+.btn-primary:hover{background:#ffc21f;box-shadow:0 14px 40px -12px rgba(245,179,1,.75)}
 .btn-ghost{background:transparent;border-color:var(--border-strong);color:var(--text)}
 .btn-ghost:hover{background:var(--surface);border-color:#3b4a5f}
 .hero-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:0;padding:0;list-style:none;
@@ -98,6 +101,7 @@ html[dir="rtl"] .btn{font-family:"IBM Plex Sans Arabic",var(--font)}
 .hero-stats li{padding-block-start:20px;padding-inline-end:20px;display:flex;flex-direction:column;gap:2px}
 .hero-stats b{font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .hero-stats span{font-size:12px;color:var(--faint)}
+.hero-note{margin:18px 0 0;color:var(--faint);font-size:12.5px;max-width:52ch}
 .scroll-hint{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);width:22px;height:36px;
   border:1px solid var(--border-strong);border-radius:99px;display:flex;justify-content:center;padding-top:7px;z-index:2}
 .scroll-hint span{width:3px;height:7px;border-radius:2px;background:var(--accent);animation:drop 1.8s infinite}
@@ -115,11 +119,11 @@ html[dir="rtl"] .sec-head h2{letter-spacing:0;line-height:1.3;font-size:clamp(26
 
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{position:relative;padding:26px 24px;border:1px solid var(--border);border-radius:var(--radius);
-  background:var(--surface);overflow:hidden;
+  background:linear-gradient(180deg,var(--surface),rgba(16,21,29,.6));overflow:hidden;
   transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
   transition:border-color .3s,transform .18s var(--ease);transform-style:preserve-3d}
 .card::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .35s;
-  }
+  background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(245,179,1,.10),transparent 60%)}
 .card:hover{border-color:var(--border-strong)}
 .card:hover::before{opacity:1}
 .card h3{margin:0 0 8px;font-size:17px;letter-spacing:-.01em}
@@ -128,9 +132,9 @@ html[dir="rtl"] .card h3{letter-spacing:0}
 .card .idx{position:absolute;top:18px;inset-inline-end:20px;font:500 11px/1 var(--mono);color:var(--faint);opacity:.7}
 
 /* ---------- demo ---------- */
-.section-demo{background:transparent}
+.section-demo{background:linear-gradient(180deg,transparent,rgba(16,21,29,.6) 40%,transparent)}
 .demo-shell{border:1px solid var(--border-strong);border-radius:var(--radius-lg);overflow:hidden;
-  background:var(--surface);box-shadow:0 0 0 1px rgba(255,255,255,.02)}
+  background:var(--surface);box-shadow:0 50px 120px -60px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02)}
 .demo-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--border);
   background:var(--surface-alt)}
 .demo-dot{width:10px;height:10px;border-radius:50%;background:#2c3849}
@@ -145,7 +149,23 @@ html[dir="rtl"] .demo-tag{letter-spacing:0;text-transform:none;font-size:11px}
 
 /* ---------- downloads ---------- */
 .dl-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:56px}
-.dl-plat{border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--surface);
+
+.dl-plat.is-yours{border-color:var(--accent-line);background:linear-gradient(180deg,rgba(245,179,1,.05),transparent 60%),var(--surface)}
+.dl-plat-head h3{display:flex;align-items:center;gap:9px}
+.dl-icon{width:19px;height:19px;flex:0 0 auto;fill:currentColor}
+.dl-plat-head h3 .dl-icon{color:var(--text)}
+.dl-plat.is-yours .dl-plat-head span{color:var(--accent)}
+.dl-cli{margin:0 0 56px}
+.cli-row{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin:0 0 12px;overflow:hidden}
+.cli-head{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px;color:var(--muted)}
+.cli-head b{color:var(--text);font-weight:600}
+.cli-copy{margin-inline-start:auto;height:28px;padding:0 12px;border-radius:7px;border:1px solid var(--border-strong);
+  background:var(--surface-hi);color:var(--muted);font:600 11.5px/1 var(--font);cursor:pointer}
+.cli-copy:hover{color:var(--text);border-color:#3b4a5f}
+.cli-row pre{margin:0;padding:14px 16px;overflow-x:hidden;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-dim)}
+.cli-row code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+html[dir="rtl"] .cli-row pre{direction:ltr;text-align:left}
+.dl-plat{opacity:1;border:1px solid var(--border);border-radius:var(--radius);padding:24px;background:var(--surface);
   display:flex;flex-direction:column;gap:14px;transition:border-color .3s}
 .dl-plat:hover{border-color:var(--border-strong)}
 .dl-plat-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -196,7 +216,7 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
 .code code{background:none;padding:0;color:inherit;font-size:inherit}
 
 /* ---------- limits ---------- */
-.section-limits{background:transparent}
+.section-limits{background:linear-gradient(180deg,rgba(248,81,73,.035),transparent 30%)}
 .limits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--border);
   border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 .limits li{background:var(--bg);padding:24px;font-size:14.5px;color:var(--muted);position:relative;
@@ -205,7 +225,7 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
 .limits code{color:var(--text);background:var(--surface-alt);padding:1px 5px;border-radius:5px;font-size:12px}
 
 /* ---------- join ---------- */
-.section-join{background:transparent}
+.section-join{background:radial-gradient(70% 80% at 80% 0%,rgba(245,179,1,.07),transparent 60%)}
 .join-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:40px}
 .join-card{border:1px solid var(--border);border-radius:var(--radius);padding:28px;background:var(--surface)}
 .join-card h3{margin:0 0 10px;font-size:17px}
@@ -252,7 +272,17 @@ html[dir="rtl"] .ver-tag .badge{letter-spacing:0;text-transform:none;font-size:1
   #appMount{height:600px}
 }
 
-.hero-canvas{display:none}
+/* the detected platform's main button outranks the base .dl-btn rule */
+.dl-plat .dl-btn-primary{background:var(--accent);color:#12151c;border-color:var(--accent);font-weight:600}
+.dl-plat .dl-btn-primary:hover{background:#ffc21a;border-color:#ffc21a;color:#12151c}
+.dl-plat .dl-btn-primary .bar{background:#12151c}
+
+/* the install command gets the full width, so it is never cut off */
+.dl-cli{margin:-28px 0 56px}
+.dl-cli .cli-row{margin:0}
+.dl-cli .cli-row pre{padding:14px 16px}
+.dl-cli .dl-note{margin-top:10px}
+
 </style>
 <style>
 /* The TBD window, rebuilt in HTML to match ui/qml. Dark is the default; the
@@ -457,19 +487,20 @@ select.inp{appearance:none;cursor:pointer}
 <section class="hero" id="top">
   <canvas class="hero-canvas" id="heroCanvas" aria-hidden="true"></canvas>
   <div class="hero-inner">
-    <p class="eyebrow reveal"><span class="dot"></span><span data-t="hero.eyebrow">Open source · GPL-3.0 · v2.3.1 out now</span></p>
+    <p class="eyebrow reveal"><span class="dot"></span><span data-t="hero.eyebrow">Open source · GPL-3.0 · v2.3.2 out now</span></p>
     <h1 class="reveal" data-t="hero.title">Protection that never phones home.</h1>
     <p class="lede reveal" data-t="hero.lede">TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 22 MB of memory. No account, no cloud, no telemetry.</p>
     <div class="hero-cta reveal">
       <a class="btn btn-primary" href="#demo" data-t="hero.cta1">Try the interface</a>
-      <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.1</a>
+      <a class="btn btn-ghost" href="#download" data-t="hero.cta2">Download v2.3.2</a>
     </div>
     <ul class="hero-stats reveal">
-      <li><b data-count="22" data-suffix=" MB">22 MB</b><span data-t="stat.rss">idle memory</span></li>
+      <li><b data-count="20.9" data-decimals="1" data-suffix=" MB">20.9 MB</b><span data-t="stat.rss">idle memory</span></li>
       <li><b data-count="0" data-decimals="1" data-suffix="%">0.0%</b><span data-t="stat.cpu">idle CPU</span></li>
-      <li><b data-count="55" data-suffix=" MB/s">55 MB/s</b><span data-t="stat.scan">scan speed</span></li>
-      <li><b data-count="339">339</b><span data-t="stat.tests">tests in the suite</span></li>
+      <li><b data-count="56.6" data-decimals="1" data-suffix=" MB/s">56.6 MB/s</b><span data-t="stat.scan">scan speed</span></li>
+      <li><b data-count="392">392</b><span data-t="stat.tests">tests in the suite</span></li>
     </ul>
+    <p class="hero-note" data-t="stat.note">Measured at commit cbef17c: tbd bench on one core, and the full suite passing.</p>
   </div>
   <div class="scroll-hint" aria-hidden="true"><span></span></div>
 </section>
@@ -478,7 +509,7 @@ select.inp{appearance:none;cursor:pointer}
   <div class="wrap">
     <header class="sec-head">
       <p class="eyebrow"><span class="dot"></span><span data-t="what.eyebrow">What it is</span></p>
-      <h2 data-t="what.title">Five shields, one process, zero network calls.</h2>
+      <h2 data-t="what.title">Nine checks, one process, zero network calls.</h2>
       <p class="sec-lede" data-t="what.lede">Every check below runs on the machine it protects. The desktop window and the headless service are the same engine, so a 512 MB VPS gets the same protection as a laptop without importing a line of Qt.</p>
     </header>
     <div class="cards" id="whatCards"></div>
@@ -512,6 +543,7 @@ select.inp{appearance:none;cursor:pointer}
       <p class="sec-lede" data-t="dl.lede">The buttons download the published file itself. Nothing is re-hosted here, so what you get is exactly what the release carries.</p>
     </header>
     <div class="dl-top" id="dlTop"></div>
+    <div class="dl-cli" id="dlCli"></div>
     <div class="dl-versions">
       <h3 class="dl-sub" data-t="dl.all">All versions</h3>
       <div id="dlList"></div>
@@ -612,18 +644,19 @@ const I18N = {
     "nav.how": "How it works",
     "nav.contribute": "Take part",
 
-    "hero.eyebrow": "Open source · GPL-3.0 · v2.3.1 out now",
+    "hero.eyebrow": "Open source · GPL-3.0 · v2.3.2 out now",
     "hero.title": "Protection that never phones home.",
-    "hero.lede": "TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 22 MB of memory. No account, no cloud, no telemetry.",
+    "hero.lede": "TBD is a defense layer for servers and workstations: decoy files, process heuristics, a quarantine vault and a brute-force guard. It runs on the host, offline, in about 21 MB of memory. No account, no cloud, no telemetry.",
     "hero.cta1": "Try the interface",
-    "hero.cta2": "Download v2.3.1",
+    "hero.cta2": "Download v2.3.2",
     "stat.rss": "idle memory",
     "stat.cpu": "idle CPU",
     "stat.scan": "scan speed",
     "stat.tests": "tests in the suite",
+    "stat.note": "Bench measured at commit 13d8045 on a single core. Suite at commit c7ca1e4: 392 tests, 390 passing, 2 skipped.",
 
     "what.eyebrow": "What it is",
-    "what.title": "Five shields, one process, zero network calls.",
+    "what.title": "Nine checks, one process, zero network calls.",
     "what.lede": "Every check below runs on the machine it protects. The desktop window and the headless service are the same engine, so a 512 MB VPS gets the same protection as a laptop, without importing a line of Qt.",
     "what.footnote": "Detection only is the default. Nothing is killed or quarantined unless you turn that on.",
     "card.canary.t": "Ransomware canaries",
@@ -669,12 +702,21 @@ const I18N = {
     "dl.appimage": "AppImage",
     "dl.dmg": "Disk image",
     "dl.exe": "Single exe",
+    "dl.yours": "Your system",
+    "dl.cliTitle": "Install from the command line",
+    "dl.cli.win": "Windows · PowerShell",
+    "dl.cli.term": "Terminal · Linux",
+    "dl.keep": "Chrome will ask you to confirm this download. Press Keep.",
+    "dl.cli.posix": "Linux and macOS",
+    "dl.copy": "Copy",
+    "dl.copied": "Copied",
+    "dl.cliNote": "Installs the latest release into ~/.local, then <code>tbd doctor</code> says what this host can back.",
 
     "how.eyebrow": "How it works",
     "how.title": "Watch, score, then act. In that order.",
     "how.lede": "One false positive that ends a production process is worse than the threat it guessed at. So the scoring and the acting are separate steps, and the acting is off until you ask for it.",
     "step.watch.t": "Watch",
-    "step.watch.b": "Canaries, the auth log, autostart entries, connections, and the folders you picked. The poll interval is a setting, not a secret: 30 seconds by default, slower in lightweight mode.",
+    "step.watch.b": "Canaries, the auth log, autostart entries, connections, and the folders you picked. The poll interval is a setting, not a secret: <code>poll_seconds</code>, 1 second by default, doubled in lightweight mode. The file guard falls back to a 30 second sweep where OS events are missing.",
     "step.score.t": "Score",
     "step.score.b": "Each match adds to a score out of 100: a parent-child table, entropy above 7.2, known packer section names, imports from the injection families, ransom-note phrases. Sensitivity moves the line: Normal calls 60 malicious, High 50, Strict 40.",
     "step.act.t": "Act",
@@ -686,13 +728,13 @@ const I18N = {
     "how.fw": "Firewall backends",
     "how.fwBody": "Windows uses PowerShell NetSecurity, Linux uses iptables chains TBD-IN and TBD-OUT, macOS uses a pf anchor. Linux and macOS run a blocklist, so an allow rule would do nothing, and the interface says so instead of writing one.",
     "how.bench": "Numbers, not adjectives",
-    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container: 22 MB RSS, 0.0% idle CPU, 55 MB/s, 0.7 ms per file. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
+    "how.benchBody": "CI fails the build if idle memory passes 64 MB, idle CPU passes 1%, or scan throughput drops under 30 MB/s. On a single-core container at commit 13d8045: 20.9 MB RSS, 0.00% idle CPU, 56.6 MB/s, 0.9 ms per file. At commit c7ca1e4 the suite is 392 tests, 390 passing and 2 skipped. Run <code>tbd bench</code> on the host you care about: that number is the one that matters.",
 
     "lim.eyebrow": "Limits",
     "lim.title": "What it will not do.",
     "lim.lede": "These are the edges of the design, not a disclaimer paragraph. If a claim on this page is not backed by the code, that is a bug in the page and we want the issue.",
     "lim.kernel": "Not a kernel driver. Process, connection and persistence checks are userland polling, so a rootkit that hides from psutil is invisible to them.",
-    "lim.vendor": "Not a signature vendor. The bundled set is 1 hash, 10 ASCII patterns and 5 rules. The update path is built, but no release key is pinned, so <code>tbd update install</code> refuses every bundle today.",
+    "lim.vendor": "Not a signature vendor. The definitions draw on public malware feeds and on the patterns and rules the repo itself carries, and a signed bundle updates them daily: the release public key is pinned, CI signs a fresh bundle, and an install picks it up on its own. It is assembled from public sources, so it stays small, and it is not a vendor lab.",
     "lim.quarantine": "Quarantine is not always encrypted. With the optional Rust core it is AES-GCM. Without it, a fixed XOR mask that stops execution but is obfuscation, not encryption, and the key sits next to the vault.",
     "lim.ipv6": "Linux and macOS are IPv4 only. ip6tables is not touched. macOS rules do not survive a reboot until you add two lines to /etc/pf.conf once, because TBD will not edit that file.",
     "lim.feeds": "The blocklist needs an abuse.ch Auth-Key since 21 October 2026. Without one, a sync only caches the handful of addresses the keyless source returns.",
@@ -727,18 +769,19 @@ const I18N = {
     "nav.how": "بيشتغل إزاي",
     "nav.contribute": "شارك",
 
-    "hero.eyebrow": "مفتوح المصدر · GPL-3.0 · نسخة 2.3.1 نزلت",
+    "hero.eyebrow": "مفتوح المصدر · GPL-3.0 · نسخة 2.3.2 نزلت",
     "hero.title": "حماية مش محتاجة نت، ولا حساب، ولا سيرفر بتاعنا.",
-    "hero.lede": "TBD طبقة حماية للسيرفرات وأجهزة المستخدمين: ملفات طُعم، تحليل سلوك العمليات، خزنة حجر، وحارس ضد التخمين. كله بيشتغل على الجهاز نفسه، من غير إنترنت، وفي حدود 22 ميجا من الذاكرة.",
+    "hero.lede": "TBD طبقة حماية للسيرفرات وأجهزة المستخدمين: ملفات طُعم، تحليل سلوك العمليات، خزنة حجر، وحارس ضد التخمين. كله بيشتغل على الجهاز نفسه، من غير إنترنت، وفي حدود 21 ميجا من الذاكرة.",
     "hero.cta1": "جرّب الواجهة",
-    "hero.cta2": "نزّل نسخة 2.3.1",
+    "hero.cta2": "نزّل نسخة 2.3.2",
     "stat.rss": "ذاكرة وهو ساكت",
     "stat.cpu": "معالج وهو ساكت",
     "stat.scan": "سرعة الفحص",
     "stat.tests": "اختبار في السويت",
+    "stat.note": "البنش على الكوميت 13d8045 على نواة واحدة. والسويت عند الكوميت c7ca1e4: 392 اختبار، 390 بيعدّوا، 2 متخطيين.",
 
     "what.eyebrow": "إيه هو",
-    "what.title": "خمس دروع، عملية واحدة، وصفر اتصال بالنت.",
+    "what.title": "تسع فحوصات، عملية واحدة، وصفر اتصال بالنت.",
     "what.lede": "كل فحص تحت بيحصل على الجهاز نفسه اللي بيحميه. نفس المحرك بيشغّل النافذة والخدمة اللي من غير واجهة، فسيرفر بـ512 ميجا بياخد نفس الحماية اللي بياخدها اللابتوب، من غير سطر Qt واحد.",
     "what.footnote": "الافتراضي إنه يبلّغ بس. مفيش عملية بتتقتل ولا ملف بيتحجر إلا لما تطلب ده.",
     "card.canary.t": "مصائد الفدية",
@@ -784,12 +827,21 @@ const I18N = {
     "dl.appimage": "AppImage",
     "dl.dmg": "قرص ماك",
     "dl.exe": "ملف exe واحد",
+    "dl.yours": "جهازك",
+    "dl.cliTitle": "التثبيت من التيرمنال",
+    "dl.cli.win": "ويندوز · PowerShell",
+    "dl.cli.term": "التيرمنال · لينكس",
+    "dl.keep": "كروم هيسألك تأكد التحميل. دوس Keep.",
+    "dl.cli.posix": "لينكس وماك",
+    "dl.copy": "كوبي",
+    "dl.copied": "اتنسخ",
+    "dl.cliNote": "بينزّل آخر نسخة في ~/.local، وبعدين <code>tbd doctor</code> بيقولك الجهاز ده يقدر يدعم إيه.",
 
     "how.eyebrow": "بيشتغل إزاي",
     "how.title": "يراقب، يحسب، وبعدين يتصرف. بالترتيب ده.",
     "how.lede": "إنذار كاذب واحد يقفل عملية شغالة على السيرفر أوحش من التهديد اللي خمّنه. عشان كده الحساب والتصرف خطوتين منفصلتين، والتصرف مقفول لحد ما تطلبه.",
     "step.watch.t": "يراقب",
-    "step.watch.b": "الطُعم، سجل الدخول، إدخالات التشغيل التلقائي، الاتصالات، والفولدرات اللي اخترتها. مدة الفحص إعداد مش سر: 30 ثانية افتراضياً، وأبطأ في الوضع الخفيف.",
+    "step.watch.b": "الطُعم، سجل الدخول، إدخالات التشغيل التلقائي، الاتصالات، والفولدرات اللي اخترتها. مدة الفحص إعداد مش سر: <code>poll_seconds</code>، ثانية واحدة افتراضياً، وبتتضاعف في الوضع الخفيف. وحارس الملفات بيرجع لمسح كل 30 ثانية لو أحداث النظام مش متاحة.",
     "step.score.t": "يحسب",
     "step.score.b": "كل مطابقة بتضيف لدرجة من 100: جدول الأب والابن، إنتروبي فوق 7.2، أسماء باكر معروفة، استيراد من عائلات الحقن، عبارات الفدية. الحساسية بتحرّك الخط: عادي 60، عالي 50، صارم 40.",
     "step.act.t": "يتصرف",
@@ -801,13 +853,13 @@ const I18N = {
     "how.fw": "أنظمة الجدار المدعومة",
     "how.fwBody": "ويندوز بيستخدم PowerShell NetSecurity، لينكس بيستخدم iptables بسلسلتين TBD-IN وTBD-OUT، والماك بيستخدم pf anchor. لينكس وماك بيشتغلوا بقائمة حجب، فقاعدة السماح مش هتعمل حاجة، والواجهة بتقول كده بدل ما تكتبها.",
     "how.bench": "أرقام مش كلام",
-    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهو ساكت عدّت 64 ميجا، أو المعالج عدّ 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة: 22 ميجا، 0.0% معالج، 55 ميجا/ثانية، 0.7 مللي لكل ملف. شغّل <code>tbd bench</code> على جهازك، الرقم اللي يهم هو رقمه.",
+    "how.benchBody": "الـCI بيفشّل البناء لو الذاكرة وهي ساكتة عدّت 64 ميجا، أو المعالج عدّى 1%، أو سرعة الفحص نزلت تحت 30 ميجا/ثانية. على كونتينر بنواة واحدة وعند الكوميت 13d8045: 20.9 ميجا، 0.00% معالج، 56.6 ميجا/ثانية، 0.9 مللي لكل ملف. وعند الكوميت c7ca1e4 السويت 392 اختبار، 390 بيعدّوا و2 متخطيين. شغّل <code>tbd bench</code> على الجهاز اللي يهمك: الرقم ده هو اللي بيفرق.",
 
     "lim.eyebrow": "الحدود",
     "lim.title": "الحاجات اللي مش هيعملها.",
     "lim.lede": "دي حواف التصميم، مش فقرة تحذير. ولو فيه جملة على الصفحة دي الكود مش ساندها، دي مشكلة في الصفحة وإحنا عايزين نعرفها.",
     "lim.kernel": "مش درايفر في الكيرنل. فحص العمليات والاتصالات والاستمرارية بيتم من مساحة المستخدم، فروتكِت مستخبي من psutil مش هيشوفه.",
-    "lim.vendor": "مش شركة توقيعات. المجموعة المرفقة هاش واحد، و10 أنماط نصية، و5 قواعد. مسار التحديث موجود، بس مفيش مفتاح إصدار مثبّت، فـ<code>tbd update install</code> بيرفض أي حزمة دلوقتي.",
+    "lim.vendor": "مش شركة توقيعات. التعريفات بتتجمّع من فيدات برمجيات خبيثة عامة، ومن الأنماط والقواعد اللي في الريبو نفسه، وبندل موقّع بيحدّثها كل يوم: المفتاح العام للريلز متثبّت في الكود، والـCI بيوقّع بندل جديد، والتثبيت بياخده لوحده. متجمّعة من مصادر عامة، فبتفضل صغيرة، ومش معمل توقيعات.",
     "lim.quarantine": "الحجر مش دايماً مشفّر. مع نواة Rust الاختيارية بيبقى AES-GCM. من غيرها بيبقى XOR ثابت بيمنع التنفيذ، وده تشويش مش تشفير، والمفتاح قاعد جنب الخزنة.",
     "lim.ipv6": "لينكس وماك IPv4 بس. ip6tables مش بيتمسّ. وقواعد الماك مش بتعيش بعد إعادة التشغيل غير لما تضيف سطرين في /etc/pf.conf مرة واحدة، لأن TBD مش بيعدّل الملف ده.",
     "lim.feeds": "قائمة الحجب محتاجة Auth-Key من abuse.ch من 21 أكتوبر 2026. من غيرها المزامنة بتحفظ الكام عنوان اللي المصدر المفتوح بيرجّعهم بس.",
@@ -840,7 +892,13 @@ const I18N = {
 /* Real release data, read from the GitHub releases API on 9 December 2026.
    Sizes are the exact byte counts the API reports. */
 const RELEASES = [
-  { tag: "v2.3.1", date: "2026-12-09", latest: true, assets: [
+  { tag: "v2.3.2", date: "2026-12-09", latest: true, assets: [
+    { name: "TBD_Setup.exe", os: "windows", kind: "installer", size: 57426448 },
+    { name: "TBD-portable-windows.zip", os: "windows", kind: "portable", size: 87562960 },
+    { name: "TBD-x86_64.AppImage", os: "linux", kind: "appimage", size: 287679680 },
+    { name: "TBD.dmg", os: "macos", kind: "dmg", size: 290402592 }
+  ]},
+  { tag: "v2.3.1", date: "2026-12-09", assets: [
     { name: "TBD_Setup.exe", os: "windows", kind: "installer", size: 57416215 },
     { name: "TBD-portable-windows.zip", os: "windows", kind: "portable", size: 87550565 },
     { name: "TBD-x86_64.AppImage", os: "linux", kind: "appimage", size: 287671488 },
@@ -982,7 +1040,7 @@ const DEMO = (() => {
       t_replant: "4 canary files replanted.", t_end: "Process ended.", t_block: "Outbound traffic blocked for this program.",
       t_q: "File moved to quarantine.", t_restore: "File restored to its original path.", t_del: "File deleted.",
       t_rule: "Rule added.", t_rule_del: "Rule deleted.", t_unban: "Ban lifted.",
-      m_shields: "5 shields started.", m_ready: "TBD 2.3.1 ready.", m_isolate: "Host isolated by the operator.",
+      m_shields: "5 shields started.", m_ready: "TBD 2.3.2 ready.", m_isolate: "Host isolated by the operator.",
       m_restore: "Network interfaces restored.", m_replant: "Canaries replanted in 4 folders.",
       m_scan: "Scan finished: {v} — {n}", m_q: "Quarantined {n}", m_end: "Process {n} ended.", m_rule: "Firewall rule added.",
       demo_note: "Invented data"
@@ -1047,7 +1105,7 @@ const DEMO = (() => {
       t_replant: "4 ملفات طُعم اتزرعوا من جديد.", t_end: "العملية اتقفلت.", t_block: "اتحجب الاتصال الخارجي للبرنامج ده.",
       t_q: "الملف اتنقل للحجر.", t_restore: "الملف رجع لمساره الأصلي.", t_del: "الملف اتحذف.",
       t_rule: "القاعدة اتضافت.", t_rule_del: "القاعدة اتحذفت.", t_unban: "الحجب اترفع.",
-      m_shields: "5 دروع بدأت.", m_ready: "TBD 2.3.1 جاهز.", m_isolate: "الجهاز اتعزل بواسطة المستخدم.",
+      m_shields: "5 دروع بدأت.", m_ready: "TBD 2.3.2 جاهز.", m_isolate: "الجهاز اتعزل بواسطة المستخدم.",
       m_restore: "كروت الشبكة رجعت.", m_replant: "الطُعم اتزرع في 4 فولدرات.",
       m_scan: "الفحص خلص: {v} — {n}", m_q: "اتحجز {n}", m_end: "العملية {n} اتقفلت.", m_rule: "قاعدة جدار اتضافت.",
       demo_note: "بيانات متألفة"
@@ -1107,7 +1165,7 @@ const DEMO = (() => {
         ${NAV.map((n) => `<div class="grp">${t(n.g)}</div>` + n.items.map(([k, g]) =>
           `<div class="a-nav${S.page === k ? " active" : ""}" data-act="nav:${k}"><span class="g">${g}</span><span class="lbl">${t("nav_" + k)}</span></div>`
         ).join("")).join("")}
-        <div class="ver">v2.3.1 · ${t("demo_note")}</div>
+        <div class="ver">v2.3.2 · ${t("demo_note")}</div>
       </div>
       <div class="a-main" id="aMain"></div>
       <div class="toast"></div>
@@ -1454,9 +1512,9 @@ const DEMO = (() => {
     <div class="a-card">
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
         <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUQkQiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMEIwRTE0Ii8+CiAgPHJlY3QgeD0iMTI4IiB5PSI5NiIgd2lkdGg9IjI1NiIgaGVpZ2h0PSI3NCIgZmlsbD0iI0Y1QjMwMSIvPgogIDxyZWN0IHg9IjIxNyIgeT0iMTY5IiB3aWR0aD0iNzgiIGhlaWdodD0iMjQ3IiBmaWxsPSIjRTlFRkY5Ii8+Cjwvc3ZnPgo=" alt="" style="width:44px;height:44px;border-radius:11px">
-        <div><b style="font-size:15px">TBD 2.3.1</b><div style="color:var(--a-muted);font-size:11.5px">${t("tagline")}</div></div>
+        <div><b style="font-size:15px">TBD 2.3.2</b><div style="color:var(--a-muted);font-size:11.5px">${t("tagline")}</div></div>
       </div>
-      <div class="meter"><span>${t("version")}</span><b>2.3.1</b></div>
+      <div class="meter"><span>${t("version")}</span><b>2.3.2</b></div>
       <div class="meter"><span>${t("license")}</span><b>GPL-3.0</b></div>
       <div class="meter"><span>${t("repo")}</span><b style="font-family:var(--mono);font-size:10.5px">github.com/Mahm0udhazem/TBD</b></div>
       <p class="sub" style="margin:14px 0 0;line-height:1.7">${t("disclaimer")}</p>
@@ -1564,29 +1622,57 @@ const DEMO = (() => {
     <article class="join-card reveal" style="transition-delay:${i * 50}ms">
       <h3 data-t="join.${k}.t"></h3><p data-t="join.${k}.b"></p></article>`).join("");
 
+
+  /* ---------- platform marks ---------- */
+  const ICONS = {
+    windows: `<svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.6 10.6 3.5v8.1H3zM11.7 3.4 21 2.1v9.5h-9.3zM3 12.7h7.6v8.1L3 19.7zM11.7 12.7H21v9.5l-9.3-1.3z"/></svg>`,
+    macos: `<svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>`,
+    linux: `<svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></svg>`
+  };
+  function detectOS() {
+    const ua = navigator.userAgent || "";
+    const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    if (/iphone|ipad|ipod|android/i.test(ua)) return "";
+    if (p === "MacIntel" && navigator.maxTouchPoints > 1) return "";
+    const s = (p + " " + ua).toLowerCase();
+    if (/win/.test(s)) return "windows";
+    if (/mac/.test(s)) return "macos";
+    if (/linux|x11|ubuntu|fedora|debian/.test(s)) return "linux";
+    return "";
+  }
+  const OS = detectOS();
+  const OS_ORDER = ["windows", "linux", "macos"];
+  const ordered = (list) => OS ? [OS, ...list.filter((o) => o !== OS)] : list;
+
   /* ---------- helpers ---------- */
   const mb = (b) => (b / 1048576).toFixed(b > 1048576 * 100 ? 0 : 1) + " MB";
   const assetUrl = (tag, name) => ASSET_BASE + tag + "/" + name;
 
-  function dlButton(tag, a, big) {
+  function dlButton(tag, a, primary) {
     const label = I18N[lang]["dl." + a.kind] || a.kind;
-    return `<a class="dl-btn" href="${assetUrl(tag, a.name)}" download="${a.name}" rel="noopener"
+    return `<a class="dl-btn${primary ? " dl-btn-primary" : ""}" href="${assetUrl(tag, a.name)}" download="${a.name}" rel="noopener"
       data-size="${a.size}" data-name="${a.name}" data-kind="${a.kind}">
       <span class="lbl">${label} · ${mb(a.size)}</span><span class="bar"></span></a>`;
   }
 
   function renderDownloads() {
     const latest = RELEASES[0];
-    const plats = [
-      { os: "windows", name: "Windows", assets: latest.assets.filter((a) => a.os === "windows") },
-      { os: "linux", name: "Linux", assets: latest.assets.filter((a) => a.os === "linux") },
-      { os: "macos", name: "macOS", assets: latest.assets.filter((a) => a.os === "macos") }
-    ];
+    const PLAT_NAMES = { windows: "Windows", linux: "Linux", macos: "macOS" };
+    const plats = ordered(OS_ORDER).map((os) => ({
+      os, name: PLAT_NAMES[os], assets: latest.assets.filter((a) => a.os === os)
+    })).filter((p) => p.assets.length);
     $("#dlTop").innerHTML = plats.map((p) => `
-      <div class="dl-plat reveal">
-        <div class="dl-plat-head"><h3>${p.name}</h3><span>${I18N[lang]["dl.latest"]} · ${latest.tag}</span></div>
-        ${p.assets.map((a) => `<div class="dl-asset"><span>${a.name}</span>${dlButton(latest.tag, a)}</div>`).join("")}
+      <div class="dl-plat${p.os === OS ? " is-yours" : ""}">
+        <div class="dl-plat-head">
+          <h3>${ICONS[p.os] || ""}<span class="dl-plat-name">${p.name}</span></h3>
+          <span>${p.os === OS ? I18N[lang]["dl.yours"] : I18N[lang]["dl.latest"] + " · " + latest.tag}</span>
+        </div>
+        ${p.assets.map((a, i) => `<div class="dl-asset"><a class="dl-name" href="${assetUrl(latest.tag, a)}" download="${a.name}" rel="noopener">${a.name}</a>${dlButton(latest.tag, a, p.os === OS && i === 0)}</div>`).join("")}
+        ${p.os === "windows" ? `<p class="dl-note">${I18N[lang]["dl.keep"]}</p>` : ""}
       </div>`).join("");
+    const cli = document.getElementById("dlCli");
+    if (cli) cli.innerHTML = plats.some((p) => p.os === "linux") ? cliBlock() : "";
+    heroDownload(latest, plats);
 
     $("#dlList").innerHTML = RELEASES.map((r) => `
       <div class="ver" data-tag="${r.tag}">
@@ -1600,6 +1686,46 @@ const DEMO = (() => {
             `<a class="dl-btn" href="${RELEASE_PAGE + r.tag}" target="_blank" rel="noopener">${I18N[lang]["dl.notes"]}</a>`}
         </div>
       </div>`).join("");
+
+    // cards rebuilt on a language switch must not stay behind the reveal animation
+    $$(".reveal:not(.in)", $("#dlTop")).forEach((el) => el.classList.add("in"));
+  }
+
+
+  /* ---------- command line (Linux only: the one installer that exists) ---------- */
+  const INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/Mahm0udhazem/TBD/main/scripts/install.sh | sh";
+  function cliBlock() {
+    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return `
+      <div class="cli-row">
+        <div class="cli-head">${ICONS.linux}<b>${I18N[lang]["dl.cli.term"]}</b>
+          <button class="cli-copy" type="button" data-cmd="${esc(INSTALL_CMD)}">${I18N[lang]["dl.copy"]}</button></div>
+        <pre><code>${esc(INSTALL_CMD)}</code></pre>
+        <pre><code>tbd doctor</code></pre>
+      </div>
+      <p class="dl-note">${I18N[lang]["dl.cliNote"]}</p>`;
+  }
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".cli-copy");
+    if (!btn) return;
+    const done = () => {
+      btn.textContent = I18N[lang]["dl.copied"];
+      setTimeout(() => { btn.textContent = I18N[lang]["dl.copy"]; }, 2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(btn.dataset.cmd).then(done, done);
+    else done();
+  });
+
+  /* ---------- hero button downloads, it does not scroll ---------- */
+  function heroDownload(latest, plats) {
+    const cta = document.querySelector('[data-t="hero.cta2"]');
+    if (!cta) return;
+    const mine = plats.find((p) => p.os === OS);
+    if (!mine || !mine.assets.length) { cta.setAttribute("href", "#download"); cta.removeAttribute("download"); return; }
+    const a = mine.assets[0];
+    cta.setAttribute("href", assetUrl(latest.tag, a.name));
+    cta.setAttribute("download", a.name);
+    cta.setAttribute("rel", "noopener");
   }
 
   /* ---------- download state ---------- */
@@ -1818,7 +1944,13 @@ const DEMO = (() => {
 
     let saved = null;
     try { saved = localStorage.getItem("tbd-lang"); } catch (err) {}
-    lang = saved || ((navigator.language || "en").toLowerCase().startsWith("ar") ? "ar" : "en");
+    let fromUrl = null;
+    try {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q && /^(ar|en)$/i.test(q.toLowerCase())) fromUrl = q.toLowerCase();
+    } catch (err) {}
+    if (fromUrl) { try { localStorage.setItem("tbd-lang", fromUrl); } catch (err) {} }
+    lang = fromUrl || saved || ((navigator.language || "en").toLowerCase().startsWith("ar") ? "ar" : "en");
 
     $("#langBtn").addEventListener("click", () => window.setLang(lang === "ar" ? "en" : "ar"));
     paint();
@@ -1830,4 +1962,4 @@ const DEMO = (() => {
 
 </script>
 </body>
-              </html>
+</html>
